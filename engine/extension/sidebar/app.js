@@ -1192,8 +1192,8 @@
           checking: 'Vérification…',
           available: 'Version ' + (u.version || '') + ' disponible',
           uptodate: 'À jour',
-          downloading: 'Téléchargement de la version ' + (u.version || '') + ' : ' + (u.progress || 0) + ' %',
-          ready: 'Version ' + u.version + ' prête — redémarre pour l’installer',
+          downloading: 'Téléchargement de la version ' + (u.version || '') + '…',
+          ready: 'Version ' + u.version + ' prête : elle s’installe à la fermeture de PouleyPwolu',
           error: 'Serveur de mises à jour injoignable',
         }[u.status] || u.status;
         return [
@@ -1204,10 +1204,10 @@
               : 'Windows te laisse choisir toi-même : le bouton ouvre la bonne page des Paramètres, clique ensuite sur « Définir par défaut ».' },
           snap.defaultBrowser === 'default' ? null : { type: 'actions', items: [{ label: 'Faire de PouleyPwolu mon navigateur par défaut', run: () => api.cmd('browser.default') }] },
           { type: 'info', name: 'version', label: 'Version', value: 'PouleyPwolu ' + snap.version, help: 'Moteur : Gecko ' + (v.gecko || (navigator.userAgent.match(/rv:([\d.]+)/) || [])[1] || '?') + ' (celui de Firefox, sans télémétrie).' },
-          { type: 'bool', set: 'autoUpdate', name: 'mises_a_jour_auto', label: 'Mises à jour automatiques', help: 'Vérifie au démarrage puis toutes les 6 h sur la page GitHub de PouleyPwolu (aucun identifiant envoyé), télécharge en arrière-plan et installe au prochain redémarrage. C’est la seule connexion que PouleyPwolu fait de lui-même : garde-la active pour recevoir les correctifs de sécurité de Chromium.' },
+          { type: 'bool', set: 'autoUpdate', name: 'mises_a_jour_auto', label: 'Mises à jour automatiques', help: 'Vérifie au démarrage puis toutes les 6 h sur la page GitHub de PouleyPwolu (aucun identifiant envoyé), télécharge la nouvelle version en arrière-plan, vérifie son empreinte et l’installe quand tu fermes PouleyPwolu. C’est la seule connexion que PouleyPwolu fait de lui-même : garde-la active pour recevoir les correctifs de sécurité du moteur.' },
           { type: 'info', name: 'etat', label: 'État', value: statusText, help: u.error ? u.error : '' },
           { type: 'actions', items: u.status === 'ready' || u.status === 'available'
-            ? [{ label: (u.status === 'ready' ? 'Redémarrer et installer ' : 'Télécharger la version ') + u.version, run: () => api.cmd('update.install') }]
+            ? [{ label: (u.status === 'ready' ? 'Redémarrer maintenant pour installer la ' : 'Installer la version ') + u.version, run: () => api.cmd('update.install') }]
             : [{ label: 'Vérifier maintenant', run: () => api.cmd('update.check') }] },
         ].filter(Boolean);
       }
@@ -1993,9 +1993,9 @@
     if (u && u.status === 'ready' && updateToastShown !== u.version) {
       updateToastShown = u.version;
       cluck('oeuf');
-      toast('PouleyPwolu ' + u.version + ' est prêt (dernières protections du moteur incluses).', {
+      toast('PouleyPwolu ' + u.version + ' est prêt : il s’installera quand tu fermeras PouleyPwolu, ou tout de suite.', {
         id: 'update', title: 'Mise à jour', timeout: 0,
-        action: { label: 'Redémarrer', run: () => api.cmd('update.install') },
+        action: { label: 'Redémarrer maintenant', run: () => api.cmd('update.install') },
       });
     }
     if (overlay === 'settings') renderSettingsBody();

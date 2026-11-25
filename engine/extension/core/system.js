@@ -82,24 +82,55 @@ function newer(a, b) {
   return false;
 }
 
-async function checkUpdate() {
+const myVersion = () => chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version;
+// Copie installée sous Windows : l'installateur est téléchargé et installé tout seul
+// (experiments/parent.js : prepareUpdate). Sinon, on montre seulement la page GitHub.
+const canAuto = ready.then(() => (P && P.canAutoUpdate ? P.canAutoUpdate(myVersion()).catch(() => false) : false));
+
+function publish() {
+  scheduleBroadcast();
+  sendUi('update', { ...update });
+}
+
+// Télécharge l'installateur trouvé par checkUpdate ; « ready » une fois vérifié.
+async function download() {
+  if (!update.installer || update.status === 'downloading' || update.status === 'ready') return;
+  Object.assign(update, { status: 'downloading', error: null });
+  publish();
+  try {
+    await P.prepareUpdate(update.installer, update.sha256, update.version);
+    Object.assign(update, { status: 'ready' });
+  } catch (err) {
+    Object.assign(update, { status: 'available', error: String(err && err.message || err) });
+  }
+  publish();
+}
+
+async function checkUpdate({ auto = false } = {}) {
+  if (update.status === 'downloading' || update.status === 'ready') return;
   Object.assign(update, { status: 'checking', error: null });
   scheduleBroadcast();
   try {
     const rel = await (await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })).json();
-    const asset = (rel.assets || []).find((x) => x.name === 'moteur.json');
+    const assets = rel.assets || [];
+    const asset = assets.find((x) => x.name === 'moteur.json');
     const info = asset ? await (await fetch(asset.browser_download_url)).json() : null;
-    const mine = chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version;
-    if (info && newer(info.version, mine)) Object.assign(update, { status: 'available', version: info.version, url: rel.html_url });
-    else Object.assign(update, { status: 'uptodate' });
+    if (info && newer(info.version, myVersion())) {
+      const inst = assets.find((x) => x.name === info.installer);
+      Object.assign(update, { status: 'available', version: info.version, url: rel.html_url,
+        installer: inst && /^[0-9a-f]{64}$/i.test(info.sha256 || '') ? inst.browser_download_url : null, sha256: info.sha256 });
+    } else Object.assign(update, { status: 'uptodate' });
   } catch (err) {
     Object.assign(update, { status: 'error', error: String(err && err.message || err) });
   }
   scheduleBroadcast();
-  if (update.status === 'available') sendUi('toast', { text: `PouleyPwolu ${update.version} est disponible : Paramètres → À propos.` });
+  if (update.status !== 'available') return;
+  // Automatique : téléchargé en arrière-plan, la barre annonce « prêt » à la fin.
+  if (update.installer && await canAuto) return download();
+  if (auto) sendUi('toast', { text: `PouleyPwolu ${update.version} est disponible : Paramètres → À propos.` });
 }
 chrome.alarms.create('pouley-maj', { delayInMinutes: 1, periodInMinutes: 6 * 60 });
-chrome.alarms.onAlarm.addListener(async (a) => { if (a.name === 'pouley-maj' && (await ready, S().autoUpdate !== false)) checkUpdate(); });
+chrome.alarms.onAlarm.addListener(async (a) => { if (a.name === 'pouley-maj' && (await ready, S().autoUpdate !== false)) checkUpdate({ auto: true }); });
 
 const setSettings = commands['settings.set'];
 
@@ -127,7 +158,11 @@ Object.assign(commands, {
     setDefaultState(await P.setDefaultBrowser().catch(() => null));
   },
   'update.check': () => checkUpdate(),
-  'update.install': () => { if (update.url) openTab({ url: update.url }); },
+  'update.install': async () => {
+    if (update.status === 'ready') return P.installUpdateNow();
+    if (update.installer && await canAuto) return download();
+    if (update.url) openTab({ url: update.url });
+  },
 });
 
 ready.then(applyClearOnExit);

@@ -471,6 +471,98 @@ function openExtensionPanel(win) {
   return "";
 }
 
+// ── Mises à jour automatiques (Windows) ──────────────────────────────────────
+// core/system.js trouve la nouvelle version (moteur.json de la dernière release GitHub)
+// et demande ici son installateur : il est téléchargé dans %LOCALAPPDATA%\PouleyPwolu\
+// MiseAJour, puis gardé seulement si son empreinte SHA-256 est celle de moteur.json.
+// Ensuite, soit « Redémarrer » : l'installateur est lancé sans fenêtre (/S), il attend
+// que PouleyPwolu se ferme, installe et le rouvre ; soit rien : il s'installe à la
+// fermeture du navigateur, sans le rouvrir (--sans-ouvrir).
+const UPDATE_DIR = () => PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "MiseAJour");
+const pendingUpdate = { file: null, version: null, launched: false, observing: false };
+
+// Seule la copie installée se met à jour (pas une version de développement ou un zip).
+function installedCopy() {
+  if (Services.appinfo.OS !== "WINNT") return false;
+  const bin = Services.dirsvc.get("GreBinD", Ci.nsIFile).path.toLowerCase();
+  const dest = PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "Navigateur").toLowerCase();
+  return bin === dest || bin.startsWith(dest + "\\");
+}
+
+function sha256File(path) {
+  const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  file.initWithPath(path);
+  const stream = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(Ci.nsIFileInputStream);
+  stream.init(file, -1, 0, 0);
+  try {
+    const hash = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
+    hash.init(Ci.nsICryptoHash.SHA256);
+    hash.updateFromStream(stream, 0xffffffff);
+    const bin = hash.finish(false);
+    let hex = "";
+    for (let i = 0; i < bin.length; i++) hex += bin.charCodeAt(i).toString(16).padStart(2, "0");
+    return hex;
+  } finally {
+    stream.close();
+  }
+}
+
+function launchInstaller(args) {
+  const exe = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  exe.initWithPath(pendingUpdate.file);
+  const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
+  proc.init(exe);
+  proc.startHidden = true;
+  proc.runw(false, args, args.length);
+  pendingUpdate.launched = true;
+}
+
+// Fermeture du navigateur avec une mise à jour prête : on l'installe.
+const quitObserver = {
+  observe() {
+    if (!pendingUpdate.file || pendingUpdate.launched) return;
+    try { launchInstaller(["/S", "--sans-ouvrir"]); } catch (e) { console.error("PouleyPwolu : mise à jour", e); }
+  },
+};
+
+async function prepareUpdate(url, sha256, version) {
+  if (!installedCopy()) throw new Error("Seule la version installée de PouleyPwolu se met à jour toute seule.");
+  if (!/^https:\/\/github\.com\/nadsous\/PouleyPwolu\/releases\/download\//.test(url)) throw new Error("Adresse de mise à jour inattendue.");
+  if (!/^[0-9a-f]{64}$/i.test(sha256)) throw new Error("Empreinte de mise à jour invalide.");
+  const dir = UPDATE_DIR();
+  const file = PathUtils.join(dir, `PouleyPwolu-${version.replace(/[^0-9.]/g, "")}-installateur.exe`);
+  if (pendingUpdate.file === file) return true;
+  // Un installateur déjà téléchargé (session précédente) et intact est réutilisé.
+  if (!((await IOUtils.exists(file)) && sha256File(file) === sha256.toLowerCase())) {
+    await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
+    await IOUtils.makeDirectory(dir, { createAncestors: true });
+    const tmp = file + ".partiel";
+    const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+    await Downloads.fetch(url, tmp);
+    if (sha256File(tmp) !== sha256.toLowerCase()) {
+      await IOUtils.remove(tmp, { ignoreAbsent: true });
+      throw new Error("L’installateur téléchargé est abîmé (empreinte différente) : nouvel essai plus tard.");
+    }
+    await IOUtils.move(tmp, file);
+  }
+  Object.assign(pendingUpdate, { file, version, launched: false });
+  if (!pendingUpdate.observing) {
+    Services.obs.addObserver(quitObserver, "quit-application");
+    pendingUpdate.observing = true;
+  }
+  return true;
+}
+
+// Installateurs des versions déjà installées : effacés au démarrage suivant.
+async function cleanOldUpdates(currentVersion) {
+  const dir = UPDATE_DIR();
+  if (!(await IOUtils.exists(dir))) return;
+  for (const f of await IOUtils.getChildren(dir)) {
+    const m = /PouleyPwolu-([\d.]+)-installateur\.exe(\.partiel)?$/.exec(f);
+    if (!m || m[2] || m[1] === currentVersion) await IOUtils.remove(f, { ignoreAbsent: true }).catch(() => {});
+  }
+}
+
 // ── Passage depuis la version Electron (docs/migration-electron.md) ──────────
 const MIGRATION_DIR = () => PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "Migration");
 const MAGIC = [0x50, 0x4c, 0x59, 0x31]; // « PLY1 »
@@ -1086,6 +1178,23 @@ this.pouleyPrivate = class extends ExtensionAPI {
           } finally {
             key.fill(0);
           }
+        },
+
+        async canAutoUpdate(currentVersion) {
+          if (!installedCopy()) return false;
+          cleanOldUpdates(currentVersion).catch(() => {});
+          return true;
+        },
+
+        prepareUpdate(url, sha256, version) {
+          return prepareUpdate(url, sha256, version);
+        },
+
+        // Installe tout de suite : l'installateur attend la fermeture puis rouvre PouleyPwolu.
+        async installUpdateNow() {
+          if (!pendingUpdate.file) throw new Error("Aucune mise à jour prête.");
+          launchInstaller(["/S"]);
+          lazy.setTimeout(() => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit), 300);
         },
 
         async markMigrationImported() {

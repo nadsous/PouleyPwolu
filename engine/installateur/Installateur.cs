@@ -5,7 +5,9 @@
 // Compilé par le csc de .NET Framework 4 (présent sur tout Windows 10 et 11) : C# 5,
 // donc ni $"", ni ?., ni nameof.
 //
-// /S (passage depuis la version Electron) : installe sans fenêtre puis ouvre PouleyPwolu.
+// /S (passage depuis la version Electron, mise à jour automatique) : installe sans fenêtre
+// puis ouvre PouleyPwolu ; avec --sans-ouvrir (mise à jour à la fermeture du navigateur),
+// ne le rouvre pas.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,13 +34,14 @@ namespace Pouley
         [STAThread]
         static int Main(string[] args)
         {
-            bool silencieux = false;
+            bool silencieux = false, ouvrir = true;
             foreach (string a in args)
             {
                 if (a == "/S" || a == "/s" || a == "--silent") silencieux = true;
                 if (a == "--essai") Installation.Essai = true;
+                if (a == "--sans-ouvrir") ouvrir = false;
             }
-            if (silencieux) return Installation.Silencieuse();
+            if (silencieux) return Installation.Silencieuse(ouvrir);
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -265,12 +268,17 @@ namespace Pouley
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
         }
 
-        public static int Silencieuse()
+        public static int Silencieuse(bool ouvrir)
         {
             try
             {
+                // Lancé par PouleyPwolu lui-même (mise à jour) : on lui laisse jusqu'à 30 s
+                // pour se fermer et enregistrer ses onglets, avant de le fermer nous-mêmes.
+                Stopwatch montre = Stopwatch.StartNew();
+                while (!Essai && montre.ElapsedMilliseconds < 30000 && Ouverts().Count > 0) Thread.Sleep(250);
+                Fermer();
                 int code = Installer();
-                if (code == 0) Ouvrir();
+                if (code == 0 && ouvrir) Ouvrir();
                 return code;
             }
             catch { return 1; }

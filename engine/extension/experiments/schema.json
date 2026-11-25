@@ -241,6 +241,31 @@
         "parameters": []
       },
       {
+        "name": "canAutoUpdate",
+        "type": "function",
+        "description": "Vrai si cette copie (installée sous Windows) peut se mettre à jour toute seule ; efface les installateurs des versions passées.",
+        "async": true,
+        "parameters": [{ "name": "currentVersion", "type": "string" }]
+      },
+      {
+        "name": "prepareUpdate",
+        "type": "function",
+        "description": "Télécharge l'installateur de la nouvelle version et vérifie son empreinte ; il s'installera à la fermeture.",
+        "async": true,
+        "parameters": [
+          { "name": "url", "type": "string" },
+          { "name": "sha256", "type": "string" },
+          { "name": "version", "type": "string" }
+        ]
+      },
+      {
+        "name": "installUpdateNow",
+        "type": "function",
+        "description": "Lance l'installateur prêt puis ferme PouleyPwolu ; il se rouvre une fois à jour.",
+        "async": true,
+        "parameters": []
+      },
+      {
         "name": "getExtensionBadges",
         "type": "function",
         "async": true,

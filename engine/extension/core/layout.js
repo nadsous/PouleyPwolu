@@ -114,5 +114,5 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 chrome.windows.onCreated.addListener((w) => {
   if (w.type !== 'normal' || w.incognito || floatWindows.pending || floatWindows.ids.has(w.id)) return;
   ready.then(() => applyWindow(w.id));
-}, { windowTypes: ['normal'] });
+});
 ready.then(applyLayout);
