@@ -27,7 +27,10 @@ export const DEFAULT_STATE = {
     mediaSystem: true,
     favHoverPreview: true,
     autoUpdate: true,
-    notifSound: true,
+    playSounds: false,
+    privacyAlerts: false,
+    quietRequests: true,
+    downloadAlerts: false,
     notifVolume: 0.6,
     theme: 'nads', // nads | light
     shieldLevel: 'strict', // off | standard | strict
@@ -40,10 +43,10 @@ export const DEFAULT_STATE = {
     vaultOffer: true,
     vaultAutoLockMinutes: 15,
     vaultNever: [],
-    sleepAfterMinutes: 15,
+    sleepAfterMinutes: 60,
     archiveAfterHours: 12,
     focusEnabled: true,
-    focusNudge: true,
+    focusNudge: false,
     focusSites: DEFAULT_SITES,
     pen: { tool: 'pen', color: '#EF3E36', size: 4, pens: [] },
     // Développeurs
@@ -74,6 +77,8 @@ export class Store {
     if (data && typeof data === 'object') {
       Object.assign(state, data);
       state.settings = { ...DEFAULT_STATE.settings, ...(data.settings || {}) };
+      if (data.settings?.playSounds === undefined) state.settings.focusNudge = false;
+      delete state.settings.notifSound;
     }
     if (!Array.isArray(state.poulaillers) || state.poulaillers.length === 0) {
       const p = makePoulailler('Perso', '#FFE100', 'poule');

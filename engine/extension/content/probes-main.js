@@ -66,28 +66,18 @@ function probes(token) {
   // Énumération des polices : beaucoup de mesures de texte dans des polices différentes.
   const fontsTried = new Set();
   wrap(window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype, 'measureText', function () {
+    if (fontsTried.size > 30) return;
     fontsTried.add(this.font);
     if (fontsTried.size > 30) post('fonts');
   });
   if (document.fonts && document.fonts.check) {
     const checked = new Set();
     wrap(Object.getPrototypeOf(document.fonts), 'check', function (font) {
+      if (checked.size > 30) return;
       checked.add(font);
       if (checked.size > 30) post('fonts');
     });
   }
-
-  const Notif = window.Notification;
-  if (typeof Notif === 'function') {
-    window.Notification = new Proxy(Notif, {
-      construct(target, args, newTarget) {
-        count('notify');
-        return Reflect.construct(target, args, newTarget);
-      },
-    });
-  }
-  const SWR = window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype;
-  wrap(SWR, 'showNotification', () => count('notify'));
 
   wrap(window.Navigator && Navigator.prototype, 'getBattery', () => post('battery'));
   wrap(window.Navigator && Navigator.prototype, 'sendBeacon', () => count('beacon'));

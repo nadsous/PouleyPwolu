@@ -14,11 +14,12 @@ const executable = join(import.meta.dirname, 'pouleypwolu.exe');
 // Les autorisations sont définies au lancement par le propriétaire du client.
 const { values: options } = parseArgs({ options: {
   visible: { type: 'boolean' }, interact: { type: 'boolean' }, profile: { type: 'string' },
-  config: { type: 'boolean' }, read: { type: 'string' },
+  client: { type: 'string' }, config: { type: 'boolean' }, read: { type: 'string' },
 } });
 if (options.profile !== undefined && !/^[a-zA-Z0-9_-]{1,40}$/.test(options.profile)) {
   throw new Error('Nom de profil IA invalide.');
 }
+if (options.client !== undefined && !['codex', 'claude'].includes(options.client)) throw new Error('Client invalide.');
 const visible = options.visible || options.interact || options.profile;
 const ref = { type: 'string', maxLength: 64 };
 const tools = [
@@ -30,6 +31,12 @@ const tools = [
   ['browser_snapshot', 'Lister les contrôles visibles avec leurs références pour une action.'],
   ['browser_tabs', 'Lister les onglets web de la session IA.'],
   ['browser_select', 'Sélectionner un onglet web de la session IA par son identifiant.', { tab: ref }],
+  ['browser_find', 'Chercher dans le texte filtré et retourner cinq extraits courts.', { query: { type: 'string', maxLength: 160 } }],
+  ['browser_new_tab', 'Ouvrir une nouvelle page dans un onglet dédié.', { url: { type: 'string', format: 'uri', maxLength: 8192 } }],
+  ['browser_back', 'Revenir à la page précédente de la session IA.'],
+  ['browser_forward', 'Revenir à la page suivante de la session IA.'],
+  ...(!visible ? [['browser_close_tab', 'Fermer un onglet de la session temporaire en conservant au moins un onglet web.']] : []),
+  ...(options.client ? [['browser_project', 'Lire uniquement la fiche explicitement partagée avec ce client depuis Projets IA.']] : []),
   ...(options.interact ? [
     ['browser_click', 'Cliquer un contrôle de la dernière capture. L’utilisateur doit confirmer chaque clic dans le bandeau sous 30 secondes.', { ref }],
     ['browser_fill', 'Remplacer un champ texte ordinaire après confirmation dans le bandeau sous 30 secondes.', { ref, text: { type: 'string', maxLength: 4000 } }],
@@ -37,7 +44,7 @@ const tools = [
   ['browser_close', 'Fermer la session IA. Seuls les profils nommés sont conservés.'],
 ].map(([name, description, properties = {}]) => ({
   name, description,
-  annotations: { readOnlyHint: ['browser_read', 'browser_links', 'browser_snapshot', 'browser_tabs'].includes(name) },
+  annotations: { readOnlyHint: ['browser_read', 'browser_links', 'browser_snapshot', 'browser_tabs', 'browser_project', 'browser_find'].includes(name) },
   inputSchema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
 }));
 
@@ -215,7 +222,17 @@ function readPage(name, json) {
     }
   } else {
     const text = extract(document.body, 12001);
-    page.text = text.slice(0, 12000);
+    if (name === 'browser_find') {
+      const term = args.query.trim().toLowerCase();
+      if (!term) return '';
+      const lower = text.toLowerCase();
+      page.matches = [];
+      let at = 0;
+      while (page.matches.length < 5 && (at = lower.indexOf(term, at)) !== -1) {
+        page.matches.push(text.slice(Math.max(0, at - 90), at + term.length + 90));
+        at += term.length;
+      }
+    } else page.text = text.slice(0, 12000);
     page.truncated = text.length > 12000;
   }
   return JSON.stringify(page);
@@ -258,17 +275,17 @@ async function log(action, result, site) {
   const time = new Date().toISOString();
   await mkdir(dir, { recursive: true });
   await appendFile(join(dir, 'mcp-' + time.slice(0, 7) + '.jsonl'),
-    JSON.stringify({ time, action, result, site }) + '\n');
+    JSON.stringify({ time, action, result, site: action === 'browser_project' ? undefined : site, client: options.client }) + '\n');
 }
 async function call(name, args) {
-  const site = name === 'browser_navigate' && typeof args?.url === 'string'
+  const site = ['browser_navigate', 'browser_new_tab'].includes(name) && typeof args?.url === 'string'
     ? (/^https?:\/\//i.test(args.url) ? URL.parse(args.url)?.hostname : undefined) : session?.site;
   await log(name, 'demandé', site);
   try {
     if (name !== 'browser_close') await checkPause();
     const response = await execute(name, args);
     if (name !== 'browser_close') await checkPause();
-    if (['browser_navigate', 'browser_select', 'browser_read'].includes(name)) {
+    if (['browser_navigate', 'browser_new_tab', 'browser_select', 'browser_read'].includes(name)) {
       session.site = new URL(JSON.parse(response).url).hostname;
     }
     await log(name, 'terminé', session?.site || site);
@@ -280,11 +297,19 @@ async function call(name, args) {
 }
 
 async function execute(name, args) {
-  const navigate = name === 'browser_navigate';
+  const navigate = name === 'browser_navigate' || name === 'browser_new_tab';
   const schema = tools.find(t => t.name === name).inputSchema;
   if (!args || typeof args !== 'object' || Array.isArray(args) ||
       Object.keys(args).some(k => !Object.hasOwn(schema.properties, k)) ||
       schema.required.some(k => typeof args[k] !== 'string' || args[k].length > schema.properties[k].maxLength)) throw new Error('Arguments incorrects.');
+  if (name === 'browser_project') {
+    if (stopped) throw new Error('Session arrêtée.');
+    const file = join(process.env.LOCALAPPDATA, 'PouleyPwolu', 'Partages', 'projet-' + options.client + '.json');
+    const { text, expires } = JSON.parse(await readFile(file, 'utf8'));
+    if (!Number.isFinite(expires) || expires <= Date.now() || typeof text !== 'string' || text.length > 12000)
+      throw new Error('Partage expiré.');
+    return JSON.stringify({ project: text });
+  }
   if (name === 'browser_close') {
     await close();
     return 'Session fermée.';
@@ -294,15 +319,32 @@ async function execute(name, args) {
     const url = typeof args.url === 'string' && args.url.length <= 8192 && URL.parse(args.url);
     if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password)
       throw new Error('URL HTTP(S) sans identifiants requise.');
+    const extra = session && name === 'browser_new_tab';
     if (!session) await start();
+    if (extra) session.context = (await command('browsingContext.create', { type: 'tab' })).context;
     await checkPause();
     session.site = url.hostname;
     await command('browsingContext.navigate', { context: session.context, url: url.href, wait: 'complete' });
   }
   if (!session) throw new Error('Ouvre une page avec browser_navigate.');
-  if (name === 'browser_tabs' || name === 'browser_select') {
+  if (name === 'browser_back' || name === 'browser_forward') {
+    session.controls = undefined;
+    await command('browsingContext.traverseHistory', { context: session.context, delta: name === 'browser_back' ? -1 : 1 });
+    return 'Navigation demandée. Relire la page avec browser_read.';
+  }
+  if (name === 'browser_tabs' || name === 'browser_select' || name === 'browser_close_tab') {
     const { contexts } = await command('browsingContext.getTree', { maxDepth: 0 });
     const pages = contexts.filter(c => /^https?:/.test(c.url));
+    if (name === 'browser_close_tab') {
+      if (options.profile || visible) throw new Error('Fermeture manuelle requise.');
+      const next = pages.find(c => c.context !== session.context);
+      if (!next) throw new Error('Dernier onglet.');
+      await command('browsingContext.close', { context: session.context });
+      session.context = next.context;
+      session.controls = undefined;
+      session.site = new URL(next.url).hostname;
+      return 'Onglet fermé.';
+    }
     if (name === 'browser_tabs') return JSON.stringify(pages.slice(0, 100).map(c => ({
       tab: c.context, url: new URL(c.url).origin + '/', selected: c.context === session.context,
     })));

@@ -34,6 +34,38 @@ Après compilation, `python -B scripts/test-barre.py` teste une copie temporaire
 Gecko sans modifier ton profil. La sonde vérifie le nouvel onglet, les panneaux,
 la barre, le journal et les trois colonnes.
 
+## Veille et discrétion
+
+Depuis la 0.3.3, les trois modes n’imposent aucun nombre maximal de pages. La
+veille traite au plus un onglet par minute, en commençant par le plus ancien.
+Le mode équilibré attend une heure, l’économe 30 minutes et le mode performance
+deux heures. Le délai personnalisé reste fixe. Zéro désactive la veille de
+PouleyPwolu. Gecko ou Windows peuvent gérer séparément une pénurie de mémoire.
+
+Trois mesures successives sous 8 % et sous 1 536 Mio de mémoire disponible
+ramènent les délais à 20, 10 et 45 minutes respectivement. Le délai normal revient
+à 12 % ou 2 048 Mio disponibles. Les favoris, onglets épinglés, affichés,
+flottants, partagés, audibles ou marqués **Garder éveillé** sont exclus de la
+veille automatique. Une saisie détectée dans le document principal le protège
+jusqu’à la navigation. Certaines applications et les formulaires en iframe
+peuvent échapper à cette détection. Utilise **Garder éveillé** pour une page
+dont tu as besoin en permanence.
+
+Les alertes du bouclier et les sons sont facultatifs. Les requêtes bloquées
+restent consultables dans le rapport. Les demandes de notifications des sites
+sont refusées par défaut, sans supprimer les autorisations existantes.
+
+Pour les tests de veille, de dossiers et de routines, lance
+`node --test scripts/test-usage.mjs`. Avec `POULEY_TEST_OLLAMA=1`, la sonde Gecko
+teste également la détection et un POST sur le serveur local en demandant les
+métadonnées d’un modèle, sans le charger.
+
+## Erreurs réseau et jeu
+
+Une erreur DNS, une perte de réseau, un délai dépassé ou une connexion refusée peut afficher **La dernière traversée** dans une fenêtre normale. Le jeu reste immobile avant le lancement. **Détails** révèle la page de diagnostic de Gecko. **Réessayer** recharge la page. Les avertissements de certificat, les réponses HTTP comme une erreur 404, les fenêtres privées et les sessions MCP conservent leur traitement d’origine.
+
+Pour jouer sans attendre une panne, ouvre **Nouvel onglet → Jouer → Sur la glace**. Utilise les flèches ou ZQSD pour glisser, Espace pour sauter et P pour mettre la partie en pause. L’œuf absorbe une attaque. Le cristal ralentit les renards pendant quatre secondes. Le record est local.
+
 ## Organisation
 
 | Chemin | Rôle |
@@ -117,7 +149,7 @@ Changer `firefox`, `url` et `sha256` dans `engine/source.lock.json` (empreintes 
 
 1. **Première version qui tourne** (fait le 23/11/2026) : marque PouleyPwolu (nom, icônes), scripts de
    préparation et de compilation, extension intégrée chargée, barre à gauche ou à droite.
-2. **Installateur et mises à jour** (installateur fait ; publication à faire) : installateur Windows, publication sur les releases
+2. **Installateur et mises à jour** (publiés) : installateur Windows, publication sur les releases
    GitHub, passage proposé aux utilisateurs de la version Electron (0.1.11).
 3. **Compilation gratuite sur GitHub** (workflow Windows).
 4. **Parité avec l'édition Chromium** : barre en haut, aperçu des favoris, contrôles de la

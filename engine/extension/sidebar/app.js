@@ -63,7 +63,6 @@
   let snap = null;
   let overlay = null; // nom de la superposition ouverte
   let dragging = null;
-  let lastBlocked = 0;
   let lastScrolledTab = null;
   let inspector = { open: false, tab: 'privacy', data: null, key: null, loading: false };
   let onboardingShown = false;
@@ -98,8 +97,8 @@
     return { ext, file, name };
   }
   const internalTitle = (url) => {
-    const host = (url || '').replace('pouley://', '').split(/[/?]/)[0];
-    return { acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON' }[host] || 'PouleyPwolu';
+    const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'La dernière traversée', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -170,10 +169,11 @@
         lock.replaceChildren(svg(ICONS.home));
       } else if (u) {
         urlText.append(h('b', null, u.hostname.replace(/^www\./, '')), (u.pathname + u.search).replace(/^\/$/, ''));
-        const secure = u.protocol === 'https:';
-        lock.className = 'lock ' + (secure ? 'secure' : 'insecure');
-        lock.replaceChildren(svg(secure ? ICONS.lock : ICONS.unlock));
-        lock.title = secure ? 'Connexion chiffrée (HTTPS)' : 'Connexion NON chiffrée';
+        const secure = rt.https && !rt.loading && u.protocol === 'https:';
+        const neutral = rt.loading || (!secure && u.protocol !== 'http:');
+        lock.className = neutral ? 'lock' : 'lock ' + (secure ? 'secure' : 'insecure');
+        lock.replaceChildren(svg(neutral ? ICONS.globe : secure ? ICONS.lock : ICONS.unlock));
+        lock.title = neutral ? 'Adresse de la page' : secure ? 'Connexion chiffrée (HTTPS)' : 'Connexion NON chiffrée';
       } else {
         urlText.textContent = url;
       }
@@ -210,12 +210,7 @@
     const shield = $('#shield');
     $('#shield-count').textContent = s.shieldLevel === 'off' ? 'off' : blocked;
     shield.className = 'shield' + (s.shieldLevel === 'off' ? ' off' : blocked > 0 ? ' active' : '');
-    if (blocked > lastBlocked) {
-      shield.classList.remove('bump');
-      void shield.offsetWidth;
-      shield.classList.add('bump');
-    }
-    lastBlocked = blocked;
+
 
     if (inChromiumBar() && snap.currentTabId !== inspTabSeen) {
       inspTabSeen = snap.currentTabId;
@@ -274,15 +269,6 @@
 
     // Dans Chromium, l'histoire s'ouvre en pleine fenêtre (pages/onboarding.html), pas dans la barre.
     if (!snap.state.onboarded && !onboardingShown && !document.body.classList.contains('chromium')) startOnboarding();
-    else if (snap.defaultBrowser === 'available' && !snap.state.settings.defaultAsked) proposeDefault();
-  }
-
-  // Une seule fois, après l'installation : proposer d'être le navigateur par
-  // défaut. Windows garde la main, on ouvre seulement la bonne page.
-  function proposeDefault() {
-    api.cmd('settings.set', { defaultAsked: true });
-    toast('Les liens de tes mails, de Discord et de tes fichiers s’ouvriront ici.',
-      { title: 'Navigateur par défaut ?', timeout: 15000, action: { label: 'Oui', run: () => api.cmd('browser.default') } });
   }
 
   function tabEl(rec, opts = {}) {
@@ -292,7 +278,7 @@
     const title = isInternal(rec.url) ? internalTitle(rec.url) : xpage ? (xpage.name || xpage.ext.name) + (xpage.name ? ' · ' + xpage.ext.name : '') : (rec.title && !(rec.title === 'Nouvel onglet' && /^https?:/.test(rec.url)) ? rec.title : hostOf(rec.url) || rec.url);
     const el = h('div', {
       class: `tab${active ? ' active' : ''}${rt.awake ? '' : ' asleep'}${rec.ephemeral ? ' ephemeral' : ''}`,
-      draggable: 'true',
+      draggable: 'true', tabindex: '0', role: 'group', 'aria-label': title,
       'data-id': rec.id,
       title: `${title}\n${rec.url}${rt.awake ? (rt.memMb ? '\nMémoire : ' + rt.memMb + ' Mo' : '') : '\n🌙 En veille — se recharge au clic (libère de la mémoire)'}`,
     });
@@ -326,6 +312,11 @@
         onclick: (e) => { e.stopPropagation(); api.cmd('tab.close', rec.id); },
       }, svg(ICONS.x)));
     }
+    el.addEventListener('keydown', e => {
+      if (e.target !== el || !['Enter', ' '].includes(e.key)) return;
+      e.preventDefault();
+      api.cmd('tab.activate', rec.id);
+    });
     el.addEventListener('click', () => api.cmd('tab.activate', rec.id));
     el.addEventListener('auxclick', (e) => { if (e.button === 1) api.cmd('tab.close', rec.id); });
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); api.cmd('tab.menu', rec.id); });
@@ -353,7 +344,7 @@
   }
 
   let eggClickTimer = 0;
-  function groupEl(g, members) {
+  function groupEl(g, members, children = [], count = members.length) {
     const el = h('div', { class: 'egg-group' + (g.collapsed ? ' collapsed' : ''), 'data-group': g.id, style: { '--g': g.color } });
     const head = h('div', {
       class: 'egg-head', title: g.name + (g.auto ? ' — rangement automatique' : '') + '\nClic : replier / déplier · Double-clic : modifier · Clic droit : options',
@@ -364,7 +355,7 @@
     },
     h('span', { class: 'egg-ic', html: eggSvg(g.color) }),
     h('span', { class: 'egg-name' }, g.name),
-    h('span', { class: 'egg-count' }, String(members.length)),
+    h('span', { class: 'egg-count' }, String(count)),
     g.auto ? icon('ia', 'egg-auto') : null,
     h('span', { class: 'egg-chev' }, '▾'));
     // Déposer un onglet sur l'en-tête = l'ajouter au groupe
@@ -378,32 +369,12 @@
       clearDrop();
     });
     const shown = g.collapsed ? members.filter((m) => m.id === snap.currentTabId) : members;
-    el.append(head, h('div', { class: 'egg-tabs' }, ...shown.map((m) => tabEl(m))));
+    el.append(head, h('div', { class: 'egg-tabs' }, ...shown.map((m) => tabEl(m)), ...children));
     return el;
   }
 
-  // La liste n'est reconstruite que si quelque chose de visible a changé (l'état
-  // arrive plusieurs fois par seconde pendant un chargement) ; les onglets qui
-  // bougent glissent à leur nouvelle place au lieu de sauter (technique FLIP).
+  // Les raccourcis doivent mettre à jour les onglets sans animation ni lecture de géométrie.
   let tabsSig = '';
-  const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  function flipRender(container, build) {
-    const before = new Map();
-    for (const e of container.querySelectorAll('[data-id]')) before.set(e.dataset.id, e.getBoundingClientRect().top);
-    build();
-    if (calmMotion.matches || !before.size) return;
-    const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
-    for (const e of container.querySelectorAll('[data-id]')) {
-      const top = before.get(e.dataset.id);
-      if (top == null) {
-        e.animate([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: ease });
-        continue;
-      }
-      const dy = top - e.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 280, easing: ease });
-    }
-  }
-
   function renderTabs(p) {
     const sig = JSON.stringify([p.id, snap.currentTabId, p.groups || [], snap.split && splitActive(), (snap.userExtensions || []).length,
       p.tabs.map((t) => { const r = rtOf(t.id); return [t.id, t.title, t.url, t.favicon, t.pinned, t.groupId, t.ephemeral, r.awake, r.loading, r.badge, r.audible, r.muted, r.floating, r.agent]; })]);
@@ -419,19 +390,38 @@
     const activePin = pinned.find((t) => t.id === snap.currentTabId);
     pb.replaceChildren(...[icon('epingle', 'pb-ic'), activePin && favicon(activePin, 'pb-fav'), h('span', { class: 'pb-count' }, String(pinned.length))].filter(Boolean));
     const tabs = p.tabs.filter((t) => !t.pinned);
-    flipRender($('#pinned'), () => $('#pinned').replaceChildren(...pinned.map((t) => tabEl(t, { pinned: true }))));
+    $('#pinned').replaceChildren(...pinned.map((t) => tabEl(t, { pinned: true })));
     const groups = new Map((p.groups || []).map((g) => [g.id, g]));
     const nodes = [];
     const done = new Set();
-    for (const t of tabs) {
-      const g = t.groupId && groups.get(t.groupId);
-      if (g) {
-        if (done.has(g.id)) continue;
-        done.add(g.id);
-        nodes.push(groupEl(g, tabs.filter((x) => x.groupId === g.id)));
-      } else nodes.push(tabEl(t));
+    const members = new Map();
+    const children = new Map();
+    const append = (map, key, value) => {
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(value);
+    };
+    for (const t of tabs) if (t.groupId) append(members, t.groupId, t);
+    for (const g of groups.values()) if (groups.has(g.parentId)) append(children, g.parentId, g);
+    function folder(g) {
+      const own = members.get(g.id) || [];
+      const sub = (children.get(g.id) || []).map(folder);
+      const count = own.length + sub.reduce((n, child) => n + child.count, 0);
+      const active = own.some(t => t.id === snap.currentTabId) || sub.some(child => child.active);
+      const visible = sub.filter(child => !g.collapsed || child.active).map(child => child.node);
+      return { active, count, node: groupEl(g, own, visible, count) };
     }
-    flipRender($('#tabs'), () => $('#tabs').replaceChildren(...nodes));
+    for (const t of tabs) {
+      let g = t.groupId && groups.get(t.groupId);
+      if (!g) { nodes.push(tabEl(t)); continue; }
+      const path = new Set();
+      while (groups.has(g.parentId) && !path.has(g.id)) {
+        path.add(g.id);
+        g = groups.get(g.parentId);
+      }
+      if (path.has(g.id)) { nodes.push(tabEl(t)); continue; }
+      if (!done.has(g.id)) { done.add(g.id); nodes.push(folder(g).node); }
+    }
+    $('#tabs').replaceChildren(...nodes);
   }
 
   function renderFavorites() {
@@ -780,6 +770,7 @@
       inChromiumBar() ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
       inChromiumBar() ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,
       inChromiumBar() ? { label: 'Réglages en JSON (pouley.json)', icon: 'outils', run: () => openSettings('json') } : null,
+      { label: 'Projets IA, notes et routines', icon: 'ia', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
       { label: 'Journal des accès IA et coffre', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
       { label: 'Ouvrir l’assistant IA (Ctrl+E)', icon: 'ia', run: () => api.cmd('ai.toggle') },
       { label: `Résumer la page avec ${ai.label}`, logo: s.ai, run: () => api.cmd('ai.askPage') },
@@ -969,15 +960,15 @@
   let settingsView = localStorage.getItem('pouley-settings-view') === 'code' ? 'code' : 'simple';
 
   const SETTINGS_FILES = [
-    { id: 'ia', file: 'ia.config', icon: 'ia', tint: '#c678dd', label: 'Assistant IA', desc: 'Claude et ChatGPT dans un panneau à droite : ils lisent tes pages et agissent dessus.' },
+    { id: 'ia', file: 'ia.config', icon: 'ia', tint: '#c678dd', label: 'Assistant IA', desc: 'Choisis où envoyer tes questions. Tu peux aussi travailler en local depuis Projets IA.' },
     { id: 'recherche', file: 'recherche.config', icon: 'inspecter', tint: '#61afef', label: 'Recherche', desc: 'Le moteur utilisé quand tu tapes autre chose qu’une adresse.' },
     { id: 'barre', file: 'barre.layout', icon: 'barre-gauche', tint: '#e5c07b', label: 'Barre des onglets', desc: 'Où elle se place et comment elle se comporte.' },
     { id: 'apparence', file: 'fenetre.style', icon: 'theme', tint: '#56b6c2', label: 'Apparence', desc: 'Transparence de la fenêtre et thème.' },
     { id: 'coffre', file: 'coffre.lock', icon: 'cle', tint: '#ffe100', label: 'Mots de passe', desc: 'Ton coffre chiffré, qui ne quitte jamais ton ordinateur.' },
     { id: 'bouclier', file: 'bouclier.rules', icon: 'bouclier', tint: '#98c379', label: 'Vie privée', desc: 'Ce que le bouclier bloque pour te protéger.' },
-    { id: 'son', file: 'son.notif', icon: 'musique', tint: '#fe7146', label: 'Sons', desc: 'Le cri de poule des notifications.' },
+    { id: 'son', file: 'son.notif', icon: 'musique', tint: '#fe7146', label: 'Sons et alertes', desc: 'Le bouclier continue de bloquer les traqueurs, même quand les alertes sont coupées.' },
     { id: 'productivite', file: 'plumes.score', icon: 'travail', tint: '#e8b33c', label: 'Productivité', desc: 'Des plumes quand tu avances, des tenders quand tu traînes sur les sites qui distraient.' },
-    { id: 'legerete', file: 'legerete.ts', icon: 'etoile', tint: '#d19a66', label: 'Performances', desc: 'Garder le navigateur léger et rapide.' },
+    { id: 'legerete', file: 'legerete.ts', icon: 'etoile', tint: '#d19a66', label: 'Performances', desc: 'Choisis combien de temps un onglet inutilisé reste en mémoire. Un clic suffit pour le recharger.' },
     { id: 'extensions', file: 'extensions.json', icon: 'extension', tint: '#ef3e36', label: 'Extensions', desc: 'Les extensions préinstallées, qui fonctionnent sans connexion.' },
     { id: 'dev', file: 'dev.tools', icon: 'code', tint: '#61afef', label: 'Développeurs', desc: 'Outils pour les développeurs : JSON, code source, données des sites, pages du moteur.' },
     { id: 'donnees', file: 'donnees.sh', icon: 'effacer', tint: '#e06c75', label: 'Données', desc: 'Tout reste sur ta machine. Tu peux tout effacer.' },
@@ -994,9 +985,10 @@
     const chromium = !!snap.chromium;
     switch (id) {
       case 'ia': return [
-        { type: 'choice', set: 'ai', name: 'questions_rapides', label: 'Assistant et recherches IA', help: 'Ctrl+E ouvre le panneau. Une question précédée de ? ou validée avec Maj+Entrée s’ouvre dans un onglet. Le service choisi reçoit ta requête.',
+        { type: 'choice', set: 'ai', name: 'questions_rapides', label: 'Assistant par défaut', help: 'Ctrl+E ouvre le panneau. Depuis la barre de recherche, Maj+Entrée envoie ta question au service sélectionné dans un nouvel onglet.',
           options: Object.fromEntries(Object.entries(AI_PROVIDERS).map(([k, v]) => [k, opt(k, v.label, 'par ' + v.by, { logo: true })])) },
-        { type: 'actions', help: 'Accès direct depuis la palette et le nouvel onglet avec !p, !gpt, !brave ou !google suivi de ta question.', items: [
+        { type: 'actions', help: 'Pour changer de service le temps d’une recherche, commence par !p, !gpt, !brave ou !google. Par exemple, tape « !p comment fonctionne Gecko ? ».', items: [
+          { label: 'Projets IA', cmd: 'projets', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
           { label: 'Journal des accès', cmd: 'acces', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
           { label: 'Ouvrir le panneau IA', cmd: 'ia', run: () => api.cmd('ai.toggle') },
           { label: 'Ouvrir dans un onglet', cmd: 'ia-onglet', run: () => api.cmd('ai.ask', '') },
@@ -1086,7 +1078,10 @@
         { type: 'bool', set: 'sendGpc', name: 'signal_gpc', label: 'Demander aux sites de ne pas vendre tes données', help: 'Envoie le signal « Global Privacy Control » à chaque site.' },
       ];
       case 'son': return [
-        { type: 'bool', set: 'notifSound', name: 'cri_de_poule', label: 'Cri de poule', help: 'Joue un cri de poule pour les alertes, les téléchargements terminés et les notifications des sites.' },
+        { type: 'bool', set: 'quietRequests', name: 'demandes_notifications', label: 'Refuser les nouvelles demandes de notifications', help: 'Les exceptions déjà définies pour un site restent en place.' },
+        { type: 'bool', set: 'privacyAlerts', name: 'alertes_bouclier', label: 'Afficher les alertes du bouclier', help: 'Au maximum une alerte silencieuse par page active. Le compteur et le rapport restent accessibles en cliquant sur le bouclier.' },
+        { type: 'bool', set: 'downloadAlerts', name: 'alertes_telechargements', label: 'Afficher les téléchargements en cours et terminés', help: 'Les échecs restent visibles. Ctrl+J ouvre la liste complète.' },
+        { type: 'bool', set: 'playSounds', name: 'cri_de_poule', label: 'Sons de PouleyPwolu', help: 'Pour les actions et les téléchargements. Le bouclier reste silencieux.' },
         { type: 'range', set: 'notifVolume', name: 'volume', label: 'Volume', help: '', def: 0.6 },
         { type: 'bool', set: 'autoPip', name: 'video_flottante', label: 'Vidéo flottante automatique', help: 'Détache la vidéo en lecture quand tu changes d’onglet et la remet dans la page à ton retour, sur les sites compatibles.' },
         { type: 'bool', set: 'compactLinks', name: 'liens_externes', label: 'Liens externes en petite fenêtre', help: 'Quand le navigateur est ouvert, affiche les liens reçus des autres applications dans une fenêtre séparée.' },
@@ -1105,17 +1100,17 @@
         ] },
       ];
       case 'legerete': return [
-        { type: 'memory' },
-        { type: 'choice', set: 'memoryMode', name: 'mode_memoire', label: 'Mode mémoire', help: 'Chaque page ouverte coûte 100 à 200 Mo. Un onglet en veille ne coûte presque rien et se recharge au clic.',
+        { type: 'choice', set: 'memoryMode', name: 'mode_memoire', label: 'Mode mémoire', help: 'La veille se fait un onglet à la fois. Les pages visibles, épinglées, en lecture ou en cours de saisie restent éveillées.',
           options: {
-            econome: opt('econome', 'Économe', 'Veille après 5 min · 4 pages éveillées max'),
-            equilibre: opt('equilibre', 'Équilibré', 'Veille après 15 min · 8 pages max'),
-            performance: opt('performance', 'Performance', 'Veille après 1 h · sans limite'),
+            econome: opt('econome', 'Économe', '30 min · 10 min si la mémoire manque'),
+            equilibre: opt('equilibre', 'Équilibré', '1 h · 20 min si la mémoire manque'),
+            performance: opt('performance', 'Performance', '2 h · 45 min si la mémoire manque'),
             perso: opt('perso', 'Personnalisé', 'Tu choisis le délai ci-dessous'),
           } },
         st.memoryMode === 'perso' ? { type: 'number', set: 'sleepAfterMinutes', name: 'veille_apres', label: 'Mettre en veille les onglets inutilisés après', help: 'Libère de la mémoire. L’onglet se recharge quand tu cliques dessus. 0 = jamais.', min: 0, max: 600, unit: 'min' } : null,
-        { type: 'number', set: 'archiveAfterHours', name: 'archive_apres', label: 'Ranger les vieux onglets après', help: 'Les onglets non épinglés vont dans l’archive, comme dans Arc. 0 = jamais.', min: 0, max: 720, unit: 'h' },
-        { type: 'info', name: 'veille_urgence', label: 'Veille d’urgence', value: 'Automatique', help: 'Si Windows n’a plus que 10 % de mémoire libre, les onglets en arrière-plan s’endorment tout de suite.' },
+        { type: 'number', set: 'archiveAfterHours', name: 'archive_apres', label: 'Ranger les vieux onglets après', help: 'Les onglets non épinglés quittent la barre et restent disponibles dans l’archive. Saisis 0 pour désactiver.', min: 0, max: 720, unit: 'h' },
+        { type: 'info', name: 'veille_urgence', label: 'Veille progressive', value: 'Sans notification', help: 'Aucun plafond d’onglets. Le délai diminue seulement après trois mesures de mémoire basse. En mode personnalisé, seul ton délai s’applique. Clic droit sur un onglet pour le garder éveillé.' },
+        { type: 'memory', label: 'Mémoire disponible' },
       ].filter(Boolean);
       case 'dev': return [
         { type: 'bool', set: 'jsonViewer', name: 'visionneuse_json', label: 'Visionneuse JSON', help: 'Les pages qui renvoient du JSON (API, fichiers .json) s’affichent en arbre coloré : replier, filtrer, copier le chemin d’une clé (clic sur la clé), vue formatée ou brute.' },
@@ -1292,21 +1287,21 @@
       case 'choice':
         return h('div', { class: 'set-block' },
           h('div', { class: 'set-txt' }, h('b', null, it.label), it.help ? h('p', null, it.help) : null),
-          h('div', { class: 'set-cards' }, ...Object.entries(it.options).map(([k, o]) => h('button', {
-            class: 'set-card' + (st[it.set] === k ? ' on' : ''), onclick: () => set(k),
+          h('div', { class: 'set-cards', 'data-setting': it.set }, ...Object.entries(it.options).map(([k, o]) => h('button', {
+            'aria-pressed': String(st[it.set] === k), 'data-choice': k, class: 'set-card' + (st[it.set] === k ? ' on' : ''), onclick: () => set(k),
           }, o.logo && B.LOGOS[SEARCH_ENGINES[k]?.logo || k] ? logo(k, 'set-logo') : null, h('span', null, h('b', null, o.label), o.note ? h('small', null, o.note) : null),
           h('i', { class: 'set-radio' })))));
       case 'bool':
-        return head(h('button', { class: 'set-switch' + (st[it.set] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!st[it.set]), onclick: () => set(!st[it.set]) }, h('i')));
+        return head(h('button', { class: 'set-switch' + (st[it.set] ? ' on' : ''), role: 'switch', 'aria-label': it.label, 'data-setting': it.set, 'aria-checked': String(!!st[it.set]), onclick: () => set(!st[it.set]) }, h('i')));
       case 'number':
         return head(h('label', { class: 'set-num' },
-          h('input', { type: 'number', min: it.min, max: it.max, value: st[it.set],
+          h('input', { type: 'number', 'aria-label': it.label, 'data-setting': it.set, min: it.min, max: it.max, value: st[it.set],
             onchange: (e) => set(Math.max(it.min, Math.min(it.max, Number(e.target.value) || 0))) }), h('span', null, it.unit)));
       case 'range': {
         const v = st[it.set] ?? it.def;
         const out = h('span', { class: 'set-val' }, Math.round(v * 100) + ' %');
         return head(h('div', { class: 'set-range' },
-          h('input', { type: 'range', min: '0', max: '1', step: '0.01', value: v,
+          h('input', { type: 'range', 'aria-label': it.label, 'data-setting': it.set, min: '0', max: '1', step: '0.01', value: v,
             oninput: (e) => { out.textContent = Math.round(e.target.value * 100) + ' %'; if (it.live) it.live(Number(e.target.value)); },
             onchange: (e) => set(Number(e.target.value)) }), out));
       }
@@ -1334,7 +1329,7 @@
       case 'memory': {
         const box = h('div', { class: 'set-mem' }, h('p', { class: 'set-help' }, 'Mesure en cours…'));
         api.cmd('memory.report').then((r) => {
-          if (!r) return;
+          if (!r) { box.textContent = 'Mesure indisponible.'; return; }
           const awake = r.tabs.length;
           box.replaceChildren(
             h('div', { class: 'mem-top' },
@@ -1346,8 +1341,11 @@
             h('div', { class: 'set-actions' },
               h('button', { class: 'btn nads', onclick: async () => {
                 const n = await api.cmd('memory.free');
-                toast(n ? n + ' onglet' + (n > 1 ? 's mis' : ' mis') + ' en veille.' : 'Rien à libérer : seul l’onglet affiché est éveillé.', { title: 'Mémoire' });
-                setTimeout(renderSettingsBody, 1200);
+                const result = h('p', { class: 'set-help', role: 'status' }, n ? n + (n > 1 ? ' onglets mis' : ' onglet mis') + ' en veille.' : 'Aucun onglet à mettre en veille.');
+                const fresh = simpleItem(it);
+                box.parentElement?.querySelector('.memory-result')?.remove();
+                result.classList.add('memory-result');
+                box.replaceWith(result, fresh);
               } }, 'Libérer la mémoire maintenant'),
               r.gpuMb == null ? null : h('span', { class: 'set-help' }, 'Moteur graphique : ' + r.gpuMb + ' Mo (fixe)')));
         });
@@ -1419,8 +1417,8 @@
             h('li', null, 'Le bouclier, l’analyse des technos et des couleurs tournent sur ton ordinateur.')),
           h('p', { class: 'set-help' }, 'Logiciel propriétaire gratuit © 2026 Nadir Tounsi (Nads). Logos : Simple Icons (CC0) et LobeHub Icons (MIT).'),
           h('div', { class: 'set-actions' },
-            h('button', { class: 'btn nads', onclick: () => { closeOverlay(); api.cmd('tab.new', { url: 'pouley://static/legal/LICENSE.txt' }); } }, 'Contrat de licence'),
-            h('button', { class: 'btn', onclick: () => { closeOverlay(); api.cmd('tab.new', { url: 'pouley://static/legal/THIRD_PARTY_NOTICES.txt' }); } }, 'Licences des composants')));
+            h('button', { class: 'btn nads', onclick: () => { closeOverlay(); api.cmd('tab.new', { url: 'https://github.com/nadsous/PouleyPwolu/blob/main/legal/LICENSE.txt' }); } }, 'Contrat de licence'),
+            h('button', { class: 'btn', onclick: () => { closeOverlay(); api.cmd('tab.new', { url: 'https://github.com/nadsous/PouleyPwolu/blob/main/legal/THIRD_PARTY_NOTICES.txt' }); } }, 'Licences des composants')));
       default: return null;
     }
   }
@@ -1444,7 +1442,7 @@
         const v = !!st[it.set];
         value = h('button', { class: 'tk-bool' + (v ? ' on' : ''), onclick: () => set(it.set, !v) }, h('i'), tk('kw', String(v)));
       } else if (it.type === 'number') {
-        const input = h('input', { class: 'tk-num', type: 'number', min: it.min, max: it.max, value: st[it.set],
+        const input = h('input', { class: 'tk-num', type: 'number', 'aria-label': it.label, 'data-setting': it.set, min: it.min, max: it.max, value: st[it.set],
           onchange: (e) => set(it.set, Math.max(it.min, Math.min(it.max, Number(e.target.value) || 0))) });
         input.style.width = (String(st[it.set]).length + 2) + 'ch';
         value = h('span', null, input, tk('pn', ' ' + it.unit));
@@ -1452,7 +1450,7 @@
         const v = st[it.set] ?? it.def;
         const out = tk('nb', String(Math.round(v * 100)));
         value = h('span', { class: 'tk-range' }, out, tk('pn', ' %'),
-          h('input', { type: 'range', min: '0', max: '1', step: '0.01', value: v,
+          h('input', { type: 'range', 'aria-label': it.label, 'data-setting': it.set, min: '0', max: '1', step: '0.01', value: v,
             oninput: (e) => { out.textContent = Math.round(e.target.value * 100); if (it.live) it.live(Number(e.target.value)); },
             onchange: (e) => set(it.set, Number(e.target.value)) }));
       } else if (it.type === 'info') {
@@ -1496,36 +1494,62 @@
     if (!ide) return;
     const st = S();
     const code = settingsView === 'code';
+    // Les titres, compteurs du bouclier et états des onglets changent très souvent.
+    // Conserver les contrôles en place tant que leur contenu est identique.
+    const signature = JSON.stringify([settingsFile, settingsView, settingsQuery, st, snap.vault,
+      snap.extensions, snap.userExtensions, snap.defaultBrowser, snap.update, snap.security, snap.nadspdfApp]);
+    if (signature === ide.signature) return;
+    ide.signature = signature;
+    const focus = document.activeElement;
+    const setting = focus.closest('[data-setting]')?.dataset.setting;
+    const choice = focus.dataset.choice;
+    const inTree = focus.closest('.ide-tree');
+    const inSwitch = focus.closest('.view-switch');
+    const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const q = normalize(settingsQuery.trim());
     ide.classList.toggle('view-code', code);
-    const q = settingsQuery.trim().toLowerCase();
-    const textOf = (meta) => (meta.label + ' ' + meta.file + ' ' + meta.desc + ' ' + sectionItems(meta.id).map((it) => [it.label, it.help, it.name].filter(Boolean).join(' ')).join(' ')).toLowerCase();
+    const itemText = it => normalize([it.label, it.help, it.name, ...Object.values(it.options || {}).map(o => o.label)].filter(Boolean).join(' '));
+    const textOf = (meta) => normalize(meta.label + ' ' + meta.file + ' ' + meta.desc + ' ' + sectionItems(meta.id).map(itemText).join(' '));
     const matches = new Set(SETTINGS_FILES.filter((m) => !q || textOf(m).includes(q)).map((m) => m.id));
     if (q && !matches.has(settingsFile) && matches.size) settingsFile = [...matches][0];
     const meta = SETTINGS_FILES.find((m) => m.id === settingsFile) || SETTINGS_FILES[0];
+
+    const editor = ide.querySelector('.ide-code');
+    const changed = editor.dataset.section !== meta.id + settingsView;
+    editor.dataset.section = meta.id + settingsView;
+    ide.dataset.section = meta.id;
 
     // Navigation à gauche : noms en français (ou fichiers en mode Code)
     ide.querySelector('.ide-panel-title').textContent = code ? 'EXPLORATEUR' : 'RÉGLAGES';
     ide.querySelector('.ide-tree').replaceChildren(...[
       code ? h('div', { class: 'tree-folder' }, h('span', { class: 'chev' }, '▾'), h('span', { class: 'tree-ic', html: I.svg('poule') }), 'pouley') : null,
-      ...SETTINGS_FILES.map((m) => h('button', {
+      ...SETTINGS_FILES.filter(m => !q || matches.has(m.id)).map((m) => h('button', {
+        'aria-current': String(m.id === meta.id),
         class: 'tree-file' + (m.id === meta.id ? ' on' : '') + (q && !matches.has(m.id) ? ' dim' : '') + (code ? '' : ' human'),
         style: { '--t': m.tint }, title: m.desc,
         onclick: () => { settingsFile = m.id; renderSettingsBody(); },
       }, h('span', { class: 'tree-ic', html: I.svg(m.icon) }), code ? m.file : m.label)),
     ].filter(Boolean));
 
-    // En-tête : onglet en pilule + bascule Simple / Code
+    if (inTree) ide.querySelector('.tree-file.on')?.focus({ preventScroll: true });
+    if (changed || q) ide.querySelector('.tree-file.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // Mode simple ou édition directe
     ide.querySelector('.ide-tabs').replaceChildren(...[
-      h('span', { class: 'ide-tab on', style: { '--t': meta.tint } }, h('span', { class: 'tree-ic', html: I.svg(meta.icon) }), code ? meta.file : meta.label),
+      code ? h('span', { class: 'ide-tab on', style: { '--t': meta.tint } }, h('span', { class: 'tree-ic', html: I.svg(meta.icon) }), meta.file) : null,
       code ? h('span', { class: 'ide-crumb' }, 'pouley', tk('pn', ' › '), meta.label) : null,
       h('span', { class: 'grow' }),
       h('div', { class: 'view-switch', title: 'Affichage des réglages' },
-        h('button', { class: code ? '' : 'on', onclick: () => { settingsView = 'simple'; localStorage.setItem('pouley-settings-view', 'simple'); renderSettingsBody(); } }, 'Simple'),
-        h('button', { class: code ? 'on' : '', onclick: () => { settingsView = 'code'; localStorage.setItem('pouley-settings-view', 'code'); renderSettingsBody(); } }, '</> Code')),
+        h('button', { 'aria-pressed': String(!code), class: code ? '' : 'on', onclick: () => { settingsView = 'simple'; localStorage.setItem('pouley-settings-view', 'simple'); renderSettingsBody(); } }, 'Simple'),
+        h('button', { 'aria-pressed': String(code), class: code ? 'on' : '', onclick: () => { settingsView = 'code'; localStorage.setItem('pouley-settings-view', 'code'); renderSettingsBody(); } }, '</> Code')),
     ].filter(Boolean));
 
-    const editor = ide.querySelector('.ide-code');
-    const top = editor.scrollTop;
+    if (inSwitch) ide.querySelector('.view-switch .on').focus({ preventScroll: true });
+    const top = changed || q ? 0 : editor.scrollTop;
+    if (!matches.size) {
+      editor.replaceChildren(h('div', { class: 'set-none', role: 'status' },
+        h('b', null, 'Aucun réglage trouvé'), h('p', null, 'Essaie « mémoire », « son » ou « cookies ». Échap efface la recherche.')));
+      return;
+    }
     // pouley.json : le même éditeur dans les deux vues ; on ne le remplace pas pendant la frappe.
     if (meta.id === 'json') {
       const cur = editor.querySelector('.pj');
@@ -1555,11 +1579,25 @@
           h('div', null, h('h2', null, meta.label), h('p', null, meta.desc))),
         ...items.map((it) => {
           const el = simpleItem(it);
-          if (el && q && [it.label, it.help].filter(Boolean).join(' ').toLowerCase().includes(q)) el.classList.add('hit');
+          if (el && q && itemText(it).includes(q)) el.classList.add('hit');
           return el;
         })));
     }
     editor.scrollTop = top;
+    if (q) editor.querySelector('.hit')?.scrollIntoView({ block: 'nearest' });
+    const motion = matchMedia('(prefers-reduced-motion: no-preference)').matches;
+    if (setting) {
+      const field = editor.querySelector('[data-setting="' + CSS.escape(setting) + '"]');
+      const control = choice ? field?.querySelector('[data-choice="' + CSS.escape(choice) + '"]') : field;
+      control?.focus({ preventScroll: true });
+      if (motion && control?.matches('.set-switch') && focus.getAttribute('aria-checked') !== control.getAttribute('aria-checked')) {
+        control.firstChild.animate([{ transform: control.classList.contains('on') ? 'translateX(0)' : 'translateX(18px)' }, {}],
+          { duration: 180, easing: 'cubic-bezier(.23,1,.32,1)' });
+      }
+    }
+    if (motion && changed && !q && !code) editor.firstChild.animate(
+      [{ opacity: .35, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 190, easing: 'cubic-bezier(.23,1,.32,1)' });
 
     // Barre d'état
     const ai = AI_PROVIDERS[st.ai];
@@ -1570,7 +1608,7 @@
       h('span', { class: 'sb-logo' }, logo(st.searchEngine), SEARCH_ENGINES[st.searchEngine].label),
       h('span', null, glass ? (st.windowMaterial === 'mica' ? 'Mica ' : 'Verre dépoli ') + Math.round((st.chromeOpacity ?? 0.55) * 100) + ' %' : 'Fenêtre opaque'),
       h('span', { class: 'grow' }),
-      h('span', null, 'Les changements sont enregistrés automatiquement'),
+      h('span', { class: 'save-note' }, 'Enregistrement automatique'),
       h('span', null, 'v' + snap.version));
   }
 
@@ -1579,7 +1617,7 @@
     if (file) settingsFile = file;
     settingsQuery = '';
     openOverlay('settings', () => {
-      const search = h('input', { class: 'ide-search', placeholder: 'Rechercher un réglage… (ex. : cookies, transparence, son)', spellcheck: 'false',
+      const search = h('input', { class: 'ide-search', type: 'search', 'aria-label': 'Rechercher un réglage', placeholder: 'Rechercher un réglage…', spellcheck: 'false',
         oninput: (e) => { settingsQuery = e.target.value; renderSettingsBody(); } });
       search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { search.value = ''; settingsQuery = ''; renderSettingsBody(); e.stopPropagation(); } });
       const m = h('div', { class: 'modal nads-ide' },
@@ -1923,14 +1961,12 @@
   // Cri de poule pour les vraies notifications (pas pour « zoom 110 % »).
   function cluck(kind) {
     const s = snap && S();
-    if (s && s.notifSound !== false) window.PouleySound.play(kind, s.notifVolume ?? 0.6);
+    if (s?.playSounds) window.PouleySound.play(kind, s.notifVolume ?? 0.6);
   }
-  api.on('cluck', (kind) => cluck(kind));
 
   api.on('toast', (p) => toast(p.text));
   api.on('privacy:alert', (p) => {
     if (!snap || p.tabId !== snap.currentTabId) return;
-    cluck('alerte');
     toast(p.text, { alert: true, title: 'Pouley te prévient', timeout: 6500, action: { label: 'Voir', run: () => openInspectorTab('privacy') } });
   });
   api.on('permission:ask', (p) => {
@@ -1950,6 +1986,7 @@
   api.on('download', (d) => {
     const done = d.state === 'completed';
     const failed = d.state === 'cancelled' || d.state === 'interrupted';
+    if (!failed && (!snap || !S().downloadAlerts)) return;
     if (done) cluck('oeuf');
     toast(done ? `Téléchargé : ${d.name}` : failed ? `Échec : ${d.name}` : `Téléchargement : ${d.name}`, {
       id: d.id,

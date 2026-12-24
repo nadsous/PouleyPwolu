@@ -24,7 +24,8 @@ function chromeIdOf(recId) {
 
 function raiseAlert(chromeId, kind, text) {
   const report = reports.get(chromeId);
-  if (!report || report.alerted[kind]) return;
+  if (!store.state?.settings.privacyAlerts || !report || report.alerted[kind] || recOf(chromeId) !== current()) return;
+  if (Object.keys(report.alerted).length) return;
   report.alerted[kind] = true;
   sendUi('privacy:alert', { tabId: recOf(chromeId), kind, text });
 }
@@ -33,7 +34,11 @@ function raiseAlert(chromeId, kind, text) {
 function setBlocked(chromeId) {
   const rt = rtOfChrome(chromeId);
   const report = reports.get(chromeId);
-  if (rt) { rt.blocked = report ? report.blocked.length : 0; scheduleBroadcast(); }
+  const count = report ? report.blocked.length : 0;
+  if (rt && rt.blocked !== count) {
+    rt.blocked = count;
+    if (recOf(chromeId) === current()) scheduleBroadcast();
+  }
 }
 
 function recordBlocked(chromeId, report, hit, type) {
@@ -153,12 +158,11 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!report) return false;
   if (msg.count) {
     if (msg.kind === 'beacon') report.beacons++;
-    if (msg.kind === 'notify') sendUi('cluck', 'notif');
     return false;
   }
+  if (report.fingerprint[msg.kind]) return false;
   report.fingerprint[msg.kind] = true;
   if (PROBE_MESSAGES[msg.kind]) raiseAlert(sender.tab.id, 'fp-' + msg.kind, PROBE_MESSAGES[msg.kind]);
-  scheduleBroadcast();
   return false;
 });
 
@@ -396,6 +400,7 @@ const MENU = [
   { id: 'pw-aid-text', title: 'Ce texte vient-il d’une IA ?', contexts: ['selection'] },
   ...Object.entries(self.PouleyConfig.SEARCH_ENGINES).filter(([, e]) => e.shortcut).map(([key, e]) =>
     ({ id: 'pw-search-' + key, title: 'Rechercher avec ' + e.label, contexts: ['selection'] })),
+  { id: 'pw-project', title: 'Préparer un projet IA', contexts: ['page', 'selection'] },
   { id: 'pw-ask', title: 'Demander à l’IA : « %s »', contexts: ['selection'] },
   { id: 'pw-inspect', title: 'Inspecter le site (technos, couleurs, vie privée)', contexts: ['page'] },
   { id: 'pw-aid-page', title: 'Détecter l’IA dans cette page (textes et images)', contexts: ['page'] },
@@ -411,6 +416,15 @@ createMenus();
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const recId = tab && recOf(tab.id);
   if (!recId) return;
+  if (info.editable && (info.menuItemId === 'pw-project' || String(info.menuItemId).startsWith('pw-search-'))) return;
+  if (info.menuItemId === 'pw-project') {
+    if (tab.incognito) return;
+    const url = self.PouleyConfig.shareablePage(tab.url);
+    if (!url) return sendUi('toast', { text: 'Cette page reste privée.' });
+    const key = 'draft-' + crypto.randomUUID();
+    await chrome.storage.session.set({ [key]: { url, text: String(info.selectionText || '').slice(0, 4000), at: Date.now() } });
+    return chrome.tabs.create({ windowId: tab.windowId, url: chrome.runtime.getURL('pages/projets.html#' + key) });
+  }
   if (String(info.menuItemId).startsWith('pw-search-')) {
     const engine = self.PouleyConfig.SEARCH_ENGINES[info.menuItemId.slice('pw-search-'.length)];
     const query = info.selectionText?.trim().slice(0, 2000);

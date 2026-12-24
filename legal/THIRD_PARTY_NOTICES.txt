@@ -7,7 +7,15 @@ Les textes complets sont reproduits ci-dessous ou fournis dans les fichiers
 indiqués.
 
 
-1. Electron
+Édition Gecko (0.3.x)
+   Gecko et les fichiers Mozilla modifiés restent soumis à leurs licences,
+   notamment la Mozilla Public License 2.0. Voir about:license dans le
+   navigateur et https://www.mozilla.org/MPL/2.0/.
+   Version des sources, modifications et instructions de compilation
+   https://github.com/nadsous/PouleyPwolu/blob/v0.3.3/docs/moteur-gecko.md
+   https://github.com/nadsous/PouleyPwolu/blob/v0.3.3/engine/source.lock.json
+
+1. Electron (édition historique)
    Copyright (c) Electron contributors
    Copyright (c) 2013-2020 GitHub Inc.
    Licence : MIT (texte ci-dessous, section « Licence MIT »)

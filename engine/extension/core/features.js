@@ -247,7 +247,7 @@ async function pollMedia() {
   let pick = null;
   const chromeId = mediaTab && chromeIdOf(mediaTab);
   const f = mediaTab && findTab(mediaTab);
-  if (!chromeId || !f) mediaTab = null;
+  if (!chromeId || !f || runtime.get(mediaTab)?.asleep) mediaTab = null;
   else {
     try {
       const [res] = await chrome.scripting.executeScript({ target: { tabId: chromeId }, world: 'MAIN', func: mediaRead });
@@ -265,7 +265,7 @@ async function pollMedia() {
   }
   // La musique des applications de Windows (Spotify…), par le moteur (data/system-media.ps1).
   let sys = null;
-  if (S().mediaSystem && P && P.systemMedia) sys = readSys(await P.systemMedia('state').catch(() => ''));
+  if (pick?.state !== 'playing' && S().mediaSystem && P && P.systemMedia) sys = readSys(await P.systemMedia('state').catch(() => ''));
   // L'onglet qui joue a la priorité ; sinon l'application ; sinon l'onglet en pause.
   pick = pick && pick.state === 'playing' ? pick : sys && sys.state === 'playing' ? sys : pick || sys;
   const json = JSON.stringify(pick);
@@ -283,7 +283,25 @@ function readSys(text) {
   const name = /spotify/i.test(app) ? 'Spotify' : /zune|music/i.test(app) ? 'Musique' : app.split(/[\\!.]/).filter(Boolean).slice(-1)[0] || 'Application';
   return { source: 'system', app: name, title: d.title, artist: d.artist || '', album: d.album || '', state: d.state === 'playing' ? 'playing' : 'paused', duration: d.duration || 0, time: d.time || 0, art: sysArt.data };
 }
-setInterval(() => { ready.then(() => pollMedia()).catch(() => {}); }, 1500);
+// Aucun sondage d’application pendant la lecture dans le navigateur.
+let mediaTimer;
+let polling = false;
+async function refreshMedia() {
+  if (polling) return;
+  clearTimeout(mediaTimer);
+  polling = true;
+  try { await ready; await pollMedia(); } catch {}
+  finally {
+    polling = false;
+    if (S()?.mediaPlayer && (mediaTab || S().mediaSystem)) {
+      mediaTimer = setTimeout(refreshMedia, mediaTab ? 2000 : 12000);
+    }
+  }
+}
+ready.then(refreshMedia);
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (change.audible !== undefined) refreshMedia();
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mémoire de chaque onglet (chrome.processes, autorisée pour l'extension intégrée).
@@ -430,7 +448,7 @@ Object.assign(commands, {
     if (!mem) return r;
     const tabs = [];
     for (const [id, rt] of runtime) {
-      const f = rt.chromeId != null && findTab(id);
+      const f = !rt.asleep && rt.chromeId != null && findTab(id);
       if (f) tabs.push({ title: f.rec.title || f.rec.url, mb: MB(mem.tabs.get(rt.chromeId) || 0) });
     }
     tabs.sort((a, b) => b.mb - a.mb);
@@ -448,13 +466,15 @@ ready.then(applyLanguage);
 function applyMaterial() {
   if (P && P.setWindowMaterial) P.setWindowMaterial(S().windowMaterial || 'none').catch(() => {});
 }
-const applyBrowsingOptions = () => P.setBrowsingOptions(!!S().autoPip, !!S().compactLinks);
+const applyBrowsingOptions = () => P.setBrowsingOptions(!!S().autoPip, !!S().compactLinks, !!S().quietRequests);
 ready.then(applyBrowsingOptions);
 
 const setSettings = commands['settings.set'];
 commands['settings.set'] = async (patch = {}) => {
   const r = await setSettings(patch);
   if ('windowMaterial' in patch) applyMaterial();
+  if ('autoPip' in patch || 'compactLinks' in patch || 'quietRequests' in patch) await applyBrowsingOptions();
+  if ('mediaPlayer' in patch || 'mediaSystem' in patch) refreshMedia();
   if ('browserLanguage' in patch) applyLanguage();
   return r;
 };
@@ -462,13 +482,3 @@ chrome.windows.onCreated.addListener(() => ready.then(applyMaterial));
 
 ready.then(refreshPanel);
 ready.then(applyMaterial);
-
-// Plus d'internet : la page est remplacée par le jeu Pouley contre le Renard, qui propose
-// d'y revenir quand la connexion revient (comme did-fail-load dans la version Electron).
-const OFFLINE_ERRORS = new Set(['net::ERR_INTERNET_DISCONNECTED', 'net::ERR_NETWORK_CHANGED', 'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_ADDRESS_UNREACHABLE', 'net::ERR_PROXY_CONNECTION_FAILED']);
-chrome.webNavigation.onErrorOccurred.addListener((d) => {
-  if (d.frameId !== 0 || !/^https?:/.test(d.url) || !OFFLINE_ERRORS.has(d.error)) return;
-  if (d.error !== 'net::ERR_INTERNET_DISCONNECTED' && navigator.onLine) return;
-  const url = chrome.runtime.getURL('pages/jeu.html') + '?' + new URLSearchParams({ offline: '1', url: d.url });
-  chrome.tabs.update(d.tabId, { url }).catch(() => {});
-});

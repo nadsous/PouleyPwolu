@@ -8,6 +8,12 @@
       "parameters": [{ "name": "name", "type": "string" }]
     }],
     "functions": [
+      { "name": "isSecurePage", "type": "function", "async": true, "parameters": [
+        { "name": "tabId", "type": "integer" }, { "name": "url", "type": "string" }
+      ] },
+      { "name": "finishNetworkScene", "type": "function", "async": true, "parameters": [
+        { "name": "id", "type": "string" }, { "name": "retry", "type": "boolean" }
+      ] },
       {
         "name": "toggleAssistant",
         "type": "function",
@@ -18,9 +24,18 @@
         "name": "setBrowsingOptions",
         "type": "function",
         "async": true,
-        "parameters": [{ "name": "autoPip", "type": "boolean" }, { "name": "compactLinks", "type": "boolean" }]
+        "parameters": [{ "name": "autoPip", "type": "boolean" }, { "name": "compactLinks", "type": "boolean" }, { "name": "quietRequests", "type": "boolean" }]
       },
+      { "name": "localChat", "type": "function", "async": true, "parameters": [
+        { "name": "model", "type": "string" }, { "name": "prompt", "type": "string" }
+      ] },
+      { "name": "stopLocalChat", "type": "function", "async": true, "parameters": [] },
+      { "name": "mcpPath", "type": "function", "async": true, "parameters": [] },
+      { "name": "shareProject", "type": "function", "async": true, "parameters": [
+        { "name": "client", "type": "string" }, { "name": "text", "type": "string" }
+      ] },
       { "name": "getAccessLog", "type": "function", "async": true, "parameters": [] },
+      { "name": "canRest", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }] },
       { "name": "isMcpSession", "type": "function", "async": true, "parameters": [] },
       {
         "name": "init",

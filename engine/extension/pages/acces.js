@@ -1,6 +1,9 @@
 const list = document.querySelector('#list');
 const refresh = document.querySelector('#refresh');
 const names = {
+  browser_project: 'Lecture du projet partagé', browser_find: 'Recherche dans la page',
+  browser_back: 'Page précédente', browser_forward: 'Page suivante', browser_new_tab: 'Nouvel onglet',
+  browser_close_tab: 'Fermeture d’un onglet',
   browser_navigate: 'Navigation', browser_read: 'Lecture du texte', browser_links: 'Liste des liens',
   browser_tabs: 'Liste des onglets', browser_select: 'Sélection d’un onglet', browser_snapshot: 'Liste des contrôles',
   browser_click: 'Clic', browser_fill: 'Saisie', browser_close: 'Fermeture de session',
@@ -22,7 +25,7 @@ async function load() {
     const events = await browser.pouleyPrivate.getAccessLog();
     const rows = document.createDocumentFragment();
     let lastDay;
-    for (const { time, action, result, site } of events) {
+    for (const { time, action, result, site, client } of events) {
       const date = new Date(time);
       const day = date.toLocaleDateString('fr-FR', { dateStyle: 'long' });
       if (day !== lastDay) rows.append(block('day', day));
@@ -30,7 +33,7 @@ async function load() {
       const row = block('row');
       const info = block('txt');
       const source = action.startsWith('browser_') || action === 'unknown' ? 'MCP' : 'Coffre';
-      info.append(block('title', names[action] || action), block('url', [source, site].filter(Boolean).join(' · ')));
+      info.append(block('title', names[action] || action), block('url', [source, client, site].filter(Boolean).join(' · ')));
       row.append(block('time', date.toLocaleTimeString('fr-FR')), info,
         block('chip ' + (result === 'refusé' ? 'denied' : 'ok'), result));
       rows.append(row);

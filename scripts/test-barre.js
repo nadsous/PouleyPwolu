@@ -13,7 +13,7 @@ win.setTimeout(async () => {
         if (condition()) return;
         await new Promise(resolve => win.setTimeout(resolve, 50));
       }
-      throw new Error(label);
+      throw new Error(label + ' ' + win.gBrowser.selectedBrowser.contentTitle);
     };
     const tabs = win.gBrowser;
     await until('Barre absente', () => rect('pouley-sidebar')?.width > 0);
@@ -41,6 +41,12 @@ win.setTimeout(async () => {
     const addon = WebExtensionPolicy.getByID(ADDON_ID).extension;
     tabs.selectedTab = tabs.addTab(addon.baseURI.resolve('pages/acces.html'), { triggeringPrincipal: addon.principal });
     await until('Journal des accès', () => tabs.selectedBrowser.contentTitle === 'LogOK');
+    key('t');
+    await until('Autre onglet', () => tabs.selectedBrowser.contentTitle === 'NewTabOK');
+    tabs.selectedTab = tabs.addTab(addon.baseURI.resolve('pages/projets.html'), { triggeringPrincipal: addon.principal });
+    await until('Fiche et routine', () => tabs.selectedBrowser.contentTitle === 'ProjectOK');
+    tabs.selectedTab = tabs.addTab(addon.baseURI.resolve('sidebar/index.html?page=settings'), { triggeringPrincipal: addon.principal });
+    await until('Recherche et modes des paramètres', () => tabs.selectedBrowser.contentTitle === 'SettingsOK');
     key('h');
     await until('Ctrl+H', () => page('historique') && !panel());
     const history = tabs.selectedTab;

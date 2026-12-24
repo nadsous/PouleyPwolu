@@ -4,6 +4,15 @@
   if (window.top !== window || window.__pouleyRaccourcis) return;
   window.__pouleyRaccourcis = true;
   const send = (msg) => { try { chrome.runtime.sendMessage(msg); } catch {} };
+  // Un seul signal par document. Aucun nom de champ ou texte n’est transmis.
+  if (/^https?:$/.test(location.protocol)) {
+    const edited = event => {
+      if (!event.isTrusted) return;
+      removeEventListener('input', edited, true);
+      send({ type: 'tab.edited' });
+    };
+    addEventListener('input', edited, true);
+  }
   addEventListener('keydown', (e) => {
     const name = self.PouleyKeys && self.PouleyKeys.match(e);
     if (!name) return;

@@ -1,6 +1,6 @@
 // Réglages « Performances », « Données » et « À propos » dans Chromium : mémoire,
 // effacement des données, navigateur par défaut, mises à jour.
-import { store, commands, runtime, findTab, current, scheduleBroadcast, sendUi, snapshotExtra, openTab, ready } from './main.js';
+import { store, commands, runtime, findTab, scheduleBroadcast, sendUi, snapshotExtra, openTab, ready } from './main.js';
 
 const S = () => store.state.settings;
 const P = chrome.pouleyPrivate;
@@ -28,29 +28,6 @@ async function freePct() {
     return Math.round((m.availableCapacity / m.capacity) * 100);
   } catch { return null; }
 }
-
-// Onglets éveillés en arrière-plan (ceux qu'on peut endormir).
-function awakeBackground() {
-  const out = [];
-  for (const [id, rt] of runtime) if (rt.chromeId != null && !rt.asleep && id !== current() && !rt.audible && !rt.floating && findTab(id)) out.push(id);
-  return out;
-}
-
-function sleepAll(ids) {
-  for (const id of ids) commands['tab.sleep'](id);
-  scheduleBroadcast();
-  return ids.length;
-}
-
-// Veille d'urgence : moins de 10 % de mémoire libre, les onglets d'arrière-plan s'endorment.
-chrome.alarms.onAlarm.addListener(async (a) => {
-  if (a.name !== 'pouley-menage') return;
-  const pct = await freePct();
-  if (pct != null && pct < 10) {
-    const n = sleepAll(awakeBackground());
-    if (n) sendUi('toast', { text: `Mémoire presque pleine : ${n} onglet${n > 1 ? 's' : ''} mis en veille.` });
-  }
-});
 
 // Effacer à la fermeture : les cookies et données des sites ne durent que la session.
 async function applyClearOnExit() {
@@ -143,12 +120,11 @@ Object.assign(commands, {
   'memory.report': async () => {
     const tabs = [];
     for (const [id, rt] of runtime) {
-      const f = rt.chromeId != null && findTab(id);
+      const f = !rt.asleep && rt.chromeId != null && findTab(id);
       if (f) tabs.push({ title: f.rec.title || f.rec.url, mb: null });
     }
     return { totalMb: null, gpuMb: null, freePct: await freePct(), tabs };
   },
-  'memory.free': () => sleepAll(awakeBackground()),
   'data.clearAll': async () => {
     await chrome.browsingData.remove({}, ALL_DATA);
     sendUi('toast', { text: 'Cookies, caches et données des sites effacés.' });

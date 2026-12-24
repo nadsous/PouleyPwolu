@@ -25,6 +25,7 @@ const SHEET_URL = "chrome://browser/content/pouleypwolu.css";
 const ADDON_ID = "pouleypwolu@nads.site";
 const BROWSER_WINDOW = "navigator:browser";
 
+let localGeneration = null;
 let sheetLoaded = false;
 function loadSheet() {
   if (sheetLoaded) return;
@@ -98,6 +99,13 @@ function prepareWindow(win) {
 
 // Le journal commun ne reçoit ni saisie, ni titre, ni adresse complète.
 const auditDir = () => PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "Acces");
+const sharedDir = () => PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "Partages");
+async function expireProject(file) {
+  if (!await IOUtils.exists(file)) return;
+  const { expires } = await IOUtils.readJSON(file);
+  if (expires <= Date.now()) await IOUtils.remove(file, { ignoreAbsent: true });
+  else if (Number.isFinite(expires)) lazy.setTimeout(() => expireProject(file).catch(() => {}), expires - Date.now() + 100);
+}
 async function auditLogin(action) {
   const dir = auditDir();
   await IOUtils.makeDirectory(dir, { createAncestors: true });
@@ -514,6 +522,7 @@ function installNavigation(win) {
   // Firefox décharge #sidebar à chaque changement de panneau. Les onglets
   // ont leur propre conteneur, indépendant du panneau et de son séparateur.
   installCommands(win);
+  if (!Services.prefs.getBoolPref("pouleypwolu.mcp", false)) installNetworkScene(win);
   const side = doc.createXULElement("vbox");
   side.id = "pouley-sidebox";
   doc.getElementById("browser").prepend(side);
@@ -570,12 +579,64 @@ async function setTopBar(win, extension, on, height, pageUrl) {
   await mountBar(win, extension, path, height);
 }
 
+// Garder le document Gecko sous le jeu. L’adresse, l’historique, les formulaires
+// et la décision de recharger restent ainsi du ressort du navigateur.
+function installNetworkScene(win) {
+  const tabs = win.gBrowser;
+  const scenes = new Map();
+  const close = browser => {
+    scenes.get(browser)?.remove();
+    scenes.delete(browser);
+  };
+  const show = browser => {
+    if (browser !== tabs.selectedBrowser || scenes.has(browser)) return;
+    const uri = browser.documentURI?.spec || "";
+    if (!uri.startsWith("about:neterror?") || !/^https?:/.test(browser.currentURI?.spec)) return;
+    const query = new win.URLSearchParams(uri.slice(uri.indexOf("?")));
+    const reason = query.get("e");
+    if (!["dnsNotFound", "netOffline", "connectionFailure", "netTimeout", "netReset", "netInterrupt"].includes(reason) ||
+        query.get("captivePortalState") === "locked" || query.has("captivePortal")) return;
+    const stack = browser.closest(".browserStack");
+    if (!stack || browser.pouleyDetails === browser.browsingContext.currentWindowGlobal?.innerWindowId) return;
+    const ext = WebExtensionPolicy.getByID(ADDON_ID).extension;
+    const id = Services.uuid.generateUUID().toString().slice(1,-1);
+    const overlay = win.document.createXULElement("browser");
+    overlay.className = "pouley-network";
+    overlay.style.cssText = "position:absolute;inset:0;width:100%;height:100%;background:#111113;";
+    overlay.dataset.scene = id;
+    overlay.finish = retry => {
+      if (tabs.selectedBrowser !== browser || browser.documentURI?.spec !== uri) return;
+      browser.pouleyDetails = browser.browsingContext.currentWindowGlobal?.innerWindowId;
+      close(browser);
+      browser.focus();
+      if (retry) browser.reload();
+    };
+    scenes.set(browser, overlay);
+    mountBar(win, ext, "pages/glace.html?reason=" + reason + "&id=" + id, 0, { overlay, stack })
+      .catch(() => { if (scenes.get(browser) === overlay) close(browser); });
+  };
+  const progress = {
+    onLocationChange(browser, webProgress, request, location, flags) {
+      if (!webProgress.isTopLevel || flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) return;
+      close(browser);
+      if (flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_ERROR_PAGE) win.setTimeout(() => show(browser), 0);
+    },
+  };
+  tabs.addTabsProgressListener(progress);
+  tabs.tabContainer.addEventListener("TabClose", event => close(event.target.linkedBrowser));
+  tabs.tabContainer.addEventListener("TabSelect", () => {
+    for (const [browser, overlay] of scenes) overlay.docShellIsActive = browser === tabs.selectedBrowser;
+    show(tabs.selectedBrowser);
+  });
+  win.addEventListener("unload", () => tabs.removeTabsProgressListener(progress), { once: true });
+}
+
 // Même initialisation que les panneaux d'extension de Firefox (webext-panels.js).
-async function mountBar(win, extension, path, height) {
+async function mountBar(win, extension, path, height, scene) {
   const doc = win.document;
   const url = extension.baseURI.resolve(path);
-  const bar = doc.createXULElement("browser");
-  bar.id = height ? "pouley-topbar" : "pouley-sidebar";
+  const bar = scene?.overlay || doc.createXULElement("browser");
+  if (!scene) bar.id = height ? "pouley-topbar" : "pouley-sidebar";
   bar.setAttribute("pouley-url", url);
   bar.setAttribute("type", "content");
   bar.setAttribute("disableglobalhistory", "true");
@@ -590,7 +651,9 @@ async function mountBar(win, extension, path, height) {
     bar.setAttribute("maychangeremoteness", "true");
     ready = new Promise((resolve) => bar.addEventListener("XULFrameLoaderCreated", resolve, { once: true }));
   }
-  if (height) {
+  if (scene) {
+    scene.stack.appendChild(bar);
+  } else if (height) {
     bar.style.height = bar.style.minHeight = `${height}px`;
     doc.getElementById("browser").before(bar);
   } else {
@@ -1077,12 +1140,64 @@ this.pouleyPrivate = class extends ExtensionAPI {
           return sc.currentID === "viewGenaiChatSidebar";
         },
 
-        async setBrowsingOptions(autoPip, compactLinks) {
+        async setBrowsingOptions(autoPip, compactLinks, quietRequests) {
           const prefs = Services.prefs;
           const defaults = prefs.getDefaultBranch("");
+          defaults.setIntPref("permissions.default.desktop-notification", quietRequests ? 2 : 0);
           defaults.setBoolPref("media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled", autoPip);
           defaults.setIntPref("browser.link.open_newwindow.override.external", compactLinks ? 2 : -1);
           prefs.setBoolPref("pouleypwolu.compactLinks", compactLinks);
+        },
+
+        // Requête native sur la boucle locale uniquement. L’origine d’une page
+        // d’extension ne fait pas partie des origines web acceptées par Ollama.
+        async localChat(model, prompt) {
+          if (localGeneration || prompt.length > 12000 || !model || /cloud/i.test(model))
+            throw new Error("Génération indisponible");
+          const win = anyWindow();
+          const controller = localGeneration = new win.AbortController();
+          const timeout = win.setTimeout(() => controller.abort(), 300000);
+          const endpoint = "http://127.0.0.1:11434/api/";
+          const options = { signal: controller.signal, credentials: "omit", redirect: "error", cache: "no-store" };
+          try {
+            const tags = await win.fetch(endpoint + "tags", options);
+            if (!tags.ok || !(await tags.json()).models.some(m => m.name === model && m.size > 0 && !m.remote_model && !m.remote_host))
+              throw new Error("Modèle absent");
+            const response = await win.fetch(endpoint + "chat", {
+              ...options, method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }],
+                stream: false, keep_alive: 0, options: { num_ctx: 4096, num_predict: 1536 } }),
+            });
+            if (!response.ok) throw new Error("Ollama indisponible");
+            const answer = (await response.json()).message?.content?.trim();
+            if (!answer) throw new Error("Réponse vide");
+            return answer.slice(0, 32000);
+          } finally {
+            win.clearTimeout(timeout);
+            localGeneration = null;
+          }
+        },
+
+        async stopLocalChat() { localGeneration?.abort(); },
+
+        async mcpPath() {
+          return PathUtils.join(Services.dirsvc.get("GreBinD", Ci.nsIFile).path, "pouleypwolu-mcp.mjs");
+        },
+
+        async shareProject(client, text) {
+          if (!["codex", "claude"].includes(client) || text.length > 12000 ||
+              Services.prefs.getBoolPref("pouleypwolu.mcp", false)) throw new Error("Partage indisponible");
+          const dir = sharedDir();
+          const file = PathUtils.join(dir, "projet-" + client + ".json");
+          if (!text) {
+            await IOUtils.remove(file, { ignoreAbsent: true });
+            return;
+          }
+          await IOUtils.makeDirectory(dir, { createAncestors: true });
+          const expires = Date.now() + 3600000;
+          await IOUtils.writeJSON(file, { text, expires }, { tmpPath: file + ".tmp" });
+          expireProject(file).catch(() => {});
+          return expires;
         },
 
         async getAccessLog() {
@@ -1100,6 +1215,19 @@ this.pouleyPrivate = class extends ExtensionAPI {
           return entries.sort((a, b) => String(b.time).localeCompare(String(a.time))).slice(0, 500);
         },
 
+        async isSecurePage(tabId, url) {
+          const b = tabManager.get(tabId).nativeTab.linkedBrowser;
+          return b.currentURI?.spec === url && b.documentURI?.scheme === "https" &&
+            !!(b.securityUI?.state & Ci.nsIWebProgressListener.STATE_IS_SECURE);
+        },
+
+        async finishNetworkScene(id, retry) {
+          for (const win of browserWindows()) {
+            const scene = win.gBrowser.selectedBrowser?.closest(".browserStack")?.querySelector(".pouley-network");
+            if (scene && scene.dataset.scene === id) { scene.finish(retry); return; }
+          }
+        },
+
         async isMcpSession() {
           return Services.prefs.getBoolPref("pouleypwolu.mcp", false);
         },
@@ -1115,6 +1243,9 @@ this.pouleyPrivate = class extends ExtensionAPI {
               await lazy.ExtensionPermissions.add(extension.id, { permissions: [], origins }, extension);
             }
             loadSheet();
+            if (!Services.prefs.getBoolPref("pouleypwolu.mcp", false)) {
+              for (const client of ["claude", "codex"]) expireProject(PathUtils.join(sharedDir(), "projet-" + client + ".json")).catch(() => {});
+            }
             // addons.mozilla.org ne propose « Ajouter » qu'à un navigateur dont l'identité
             // contient « Firefox/ » (sinon : « Télécharger Firefox »). Réglage par défaut
             // (engine/prefs) appliqué aussi ici, pour les moteurs compilés avant lui.
@@ -1224,6 +1355,14 @@ this.pouleyPrivate = class extends ExtensionAPI {
           } catch {
             return null;
           }
+        },
+
+        async canRest(tabId) {
+          const tab = tabManager.get(tabId).nativeTab;
+          const browser = tab.linkedBrowser;
+          return !!browser && !tab.selected && !tab.pinned && !tab.closing && !tab.undiscardable &&
+            !tab.splitview && !tab.pictureinpicture && !tab.soundPlaying && !tab.hasAttribute("sharing") &&
+            !tab.hasAttribute("busy") && !browser.browsingContext?.currentWindowGlobal?.hasActivePeerConnections?.();
         },
 
         async getMemoryInfo() {

@@ -1,4 +1,5 @@
 """Recette Gecko sans interface. La sonde ne vit que dans la copie temporaire."""
+import os
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,11 @@ def main():
         code = parent.read_text(encoding='utf-8')
         code = code.replace('const auditDir = () => PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path,',
                             'const auditDir = () => PathUtils.join(PathUtils.profileDir,')
+        if os.environ.get('POULEY_TEST_OLLAMA'):
+            # Vérifie le POST depuis le moteur sans charger les poids du modèle.
+            code = code.replace('win.fetch(endpoint + "chat"', 'win.fetch(endpoint + "show"')
+            code = code.replace('const answer = (await response.json()).message?.content?.trim();',
+                                'const answer = (await response.json()).details ? "Test local OK" : "";')
         probe = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
         marker = '  installCommands(win);'
         if code.count(marker) != 1:
@@ -31,6 +37,82 @@ def main():
                        "document.querySelector('#q').getBoundingClientRect().width) document.title = 'NewTabOK'; }, 100);")
         with (addon / 'pages/acces.js').open('a', encoding='utf-8') as file:
             file.write("\nsetInterval(() => { if (document.querySelector('.row')) document.title = 'LogOK'; }, 100);")
+        with (addon / 'core/main.js').open('a', encoding='utf-8') as file:
+            file.write("""
+browser.runtime.onMessage.addListener((msg, sender) => {
+  if (msg.type !== 'test.memory') return;
+  return (async () => {
+    await ready;
+    const ids = [...runtime.keys()].filter(id => id !== currentTabId && runtime.get(id).chromeId != null && findTab(id)?.poulailler);
+    const old = Date.now() - 3 * 3600000;
+    for (const id of ids) {
+      findTab(id).rec.lastActive = old;
+      runtime.get(id).changedAt = old;
+    }
+    const edited = runtime.get(ids[0]);
+    edited.edited = true;
+    await housekeeping();
+    const asleep = ids.filter(id => runtime.get(id)?.asleep);
+    return { count: asleep.length, protected: !edited.asleep, total: ids.length };
+  })();
+});
+""")
+        with (addon / 'sidebar/app.js').open('a', encoding='utf-8') as file:
+            file.write("""
+if (location.search.includes('page=settings')) {
+  const check = setInterval(() => {
+    const search = document.querySelector('.ide-search');
+    if (!search || !document.querySelector('.set-page')) return;
+    clearInterval(check);
+    const find = value => {
+      search.value = value;
+      search.dispatchEvent(new Event('input'));
+    };
+    find('memoire');
+    if (!document.querySelector('[data-setting="memoryMode"]')) return;
+    find('pouleymotabsent');
+    if (!document.querySelector('.set-none')) return;
+    find('perplexity');
+    if (!document.querySelector('[data-choice="comet"]')) return;
+    find('');
+    document.querySelector('.view-switch button:last-child').click();
+    if (!document.querySelector('.view-code .ln')) return;
+    document.querySelector('.view-switch button:first-child').click();
+    if (document.querySelector('.set-page')) document.title = 'SettingsOK';
+  }, 100);
+}
+""")
+        with (addon / 'pages/projets.js').open('a', encoding='utf-8') as file:
+            file.write("""
+$('remote').click();
+if ($('linked').hidden || !$('onDevice').hidden) throw Error('Sélection du client');
+$('local').click();
+if (!$('linked').hidden || $('onDevice').hidden) throw Error('Modèle local');
+$('name').value = 'Test';
+$('task').value = 'Essai';
+$('interval').value = '7';
+$('due').value = '2025-01-01T10:00';
+await save();
+await save(true);
+await new Promise(resolve => setTimeout(resolve, 600));
+const mem = await browser.runtime.sendMessage({ type: 'test.memory' });
+document.title = 'Test mémoire ' + JSON.stringify(mem);
+if (mem.total >= 3 && mem.count === 1 && mem.protected && projects.length === 1 && Date.parse(active.due) > Date.now() &&
+    (await api.mcpPath()).endsWith('pouleypwolu-mcp.mjs')) document.title = 'ProjectOK';
+""")
+            if os.environ.get('POULEY_TEST_OLLAMA'):
+                file.write("""
+if (document.title === 'ProjectOK') {
+  document.title = 'Détection Ollama';
+  await $('detect').onclick();
+  if ($('model').value) {
+    const result = await browser.runtime.sendMessage({ type: 'project.run', project: { ...active, model: $('model').value } });
+    document.title = result.answer === 'Test local OK' ? 'ProjectOK' : result.error;
+  }
+  else document.title = $('status').textContent;
+  dirty = false;
+}
+""")
         profile = Path(tmp) / 'profile'
         profile.mkdir()
         (profile / 'user.js').write_text(

@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
-import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,7 +62,7 @@ test('stdio, négociation, outils et entrées refusées sans ouvrir Gecko', asyn
   assert.deepEqual((await rpc('ping')).result, {});
   assert.equal((await rpc('other')).error.code, -32601);
   assert.deepEqual((await rpc('tools/list')).result.tools.map(t => t.name),
-    ['browser_navigate', 'browser_read', 'browser_links', 'browser_snapshot', 'browser_tabs', 'browser_select', 'browser_close']);
+    ['browser_navigate', 'browser_read', 'browser_links', 'browser_snapshot', 'browser_tabs', 'browser_select', 'browser_find', 'browser_new_tab', 'browser_back', 'browser_forward', 'browser_close_tab', 'browser_close']);
   for (const url of ['file:///C:/test', 'about:config', 'javascript:void(0)', 'https://a:b@example.com', 'data:text/plain,x', '']) {
     assert.equal((await call('browser_navigate', { url })).isError, true);
   }
@@ -95,6 +95,12 @@ test('Gecko, texte visible, liens et fermeture', { skip: !process.env.POULEY_MCP
       assert.doesNotMatch(page.text, /secret|privé/);
     }
   }
+  const matches = JSON.parse((await call('browser_find', { query: 'bonJOUR' })).content[0].text).matches;
+  assert.equal(matches.length, 1);
+  assert.doesNotMatch(matches[0], /sentinelle|privé/);
+  assert.ok(!(await call('browser_new_tab', { url: url + 'suite' })).isError);
+  assert.equal(JSON.parse((await call('browser_tabs')).content[0].text).length, 2);
+  assert.ok(!(await call('browser_close_tab')).isError);
   const tabs = JSON.parse((await call('browser_tabs')).content[0].text);
   assert.ok(tabs.some(t => t.url === url && t.selected));
   assert.ok(!(await call('browser_select', { tab: tabs.find(t => t.selected).tab })).isError);
@@ -159,4 +165,23 @@ test('Gecko interactif, confirmation unique et refus', { skip: !process.env.POUL
   assert.ok(click.isError);
   assert.doesNotMatch(JSON.stringify(await call('browser_read')), /sentinelle/);
   assert.ok(!(await call('browser_close')).isError);
+});
+
+test('La fiche partagée est séparée par client, révocable et temporaire', async t => {
+  const { root, connect, call } = client(t, ['--client', 'codex']);
+  await connect();
+  const dir = join(root, 'PouleyPwolu', 'Partages');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'projet-codex.json');
+  const data = JSON.stringify({ text: 'fiche-exemple', expires: Date.now() + 10000 });
+  writeFileSync(join(dir, 'projet-claude.json'), data);
+  assert.ok((await call('browser_project')).isError);
+  writeFileSync(file, data);
+  assert.match((await call('browser_project')).content[0].text, /fiche-exemple/);
+  writeFileSync(file, JSON.stringify({ text: 'fiche-exemple', expires: Date.now() - 1 }));
+  assert.ok((await call('browser_project')).isError);
+  unlinkSync(file);
+  assert.ok((await call('browser_project')).isError);
+  const logs = join(root, 'PouleyPwolu', 'Acces');
+  for (const f of readdirSync(logs)) assert.doesNotMatch(readFileSync(join(logs, f), 'utf8'), /fiche-exemple/);
 });

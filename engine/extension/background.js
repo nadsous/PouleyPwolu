@@ -15,3 +15,4 @@ import './core/repo.js';
 // La barre PouleyPwolu remplace la barre d'onglets : core/layout.js la place dans
 // chaque fenêtre normale (à gauche, à droite ou en haut, masquée ou non).
 import './core/layout.js';
+import './core/routines.js';

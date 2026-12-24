@@ -16,9 +16,12 @@ if (chrome.extension && chrome.extension.inIncognitoContext) location.replace('t
   const $ = (id) => document.getElementById(id);
   $('q').focus();
   $('q').placeholder = 'Rechercher avec ' + engine.label + '…';
-  $('t-engine').textContent = 'Rechercher avec ' + engine.label;
+  $('submit').title = 'Rechercher avec ' + engine.label + ' (Entrée)';
+  $('protection').textContent = s.shieldLevel === 'off' ? 'Bouclier désactivé' :
+    'Bouclier ' + (s.shieldLevel === 'standard' ? 'standard' : 'strict') + (s.httpsOnly !== false ? ' · HTTPS activé' : '');
+  for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = PouleyIcons.svg(el.dataset.icon);
   $('lg-engine').innerHTML = icon(engineKey);
-  $('t-ai').textContent = 'Demander à ' + ai.label;
+  $('ask').title = 'Demander à ' + ai.label;
   $('lg-ai').innerHTML = icon(aiKey);
   if (engine2Key) {
     $('b-engine2').hidden = false;
@@ -30,12 +33,19 @@ if (chrome.extension && chrome.extension.inIncognitoContext) location.replace('t
   poule.innerHTML = PouleySprites.toSvg(PouleySprites.POULE);
   poule.onclick = () => { poule.classList.remove('peck'); void poule.offsetWidth; poule.classList.add('peck'); };
   poule.addEventListener('animationend', () => poule.classList.remove('peck'));
-  const hr = new Date().getHours();
-  $('greet').textContent = hr < 5 ? 'Encore debout ? 🌙' : hr < 12 ? 'Bonjour ☀️' : hr < 18 ? 'Bon après-midi' : 'Bonsoir 🌙';
-  const clock = $('clock');
-  const tick = () => { clock.textContent = new Date().toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
+  let timer;
+  function tick() {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    const now = new Date();
+    const hr = now.getHours();
+    $('greet').textContent = hr < 5 ? 'Encore debout ?' : hr < 12 ? 'Bonjour' : hr < 18 ? 'Bon après-midi' : 'Bonsoir';
+    $('clock').textContent = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) +
+      ' · ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    timer = setTimeout(tick, 60000 - now.getTime() % 60000);
+  }
   tick();
-  setInterval(tick, 15000);
+  document.addEventListener('visibilitychange', tick);
 
   const picker = $('assistant');
   for (const [key, provider] of Object.entries(AI_PROVIDERS)) {
@@ -43,7 +53,7 @@ if (chrome.extension && chrome.extension.inIncognitoContext) location.replace('t
   }
   picker.onchange = () => {
     $('lg-ai').innerHTML = icon(picker.value);
-    $('t-ai').textContent = 'Demander à ' + AI_PROVIDERS[picker.value].label;
+    $('ask').title = 'Demander à ' + AI_PROVIDERS[picker.value].label;
     $('q').focus();
   };
   $('q').addEventListener('keydown', e => {

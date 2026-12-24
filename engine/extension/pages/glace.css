@@ -1,0 +1,38 @@
+body {
+  background: radial-gradient(ellipse at 50% 35%, #162134, #101217 68%, #101012);
+  display: grid; min-height: 100%; height: auto; align-items: center;
+}
+main { width: min(94vw, 960px, max(620px, 153vh)); max-width: 94vw; margin: auto; padding: 22px 0; }
+header, .story, footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header { margin: 0 0 22px; }
+header > div, .story > div { flex: 1 1 260px; }
+h1, h2 { margin: 0; font-size: clamp(21px, 3vw, 28px); color: var(--bright); letter-spacing: -.025em; line-height: 1.22; }
+h2 { font-size: 21px; }
+p { margin: 5px 0 0; font-size: 14px; color: #b6becd; }
+section { position: relative; border-radius: 18px; box-shadow: 0 12px 32px -16px #000b; }
+canvas { display: block; width: 100%; height: auto; border-radius: inherit; outline: 1px solid #ffffff15; touch-action: none; }
+canvas:focus-visible { outline: 2px solid #ffe100; outline-offset: 3px; }
+.score, #bonus { position: absolute; top: 4%; left: 2.5%; pointer-events: none; color: white; font: 13px 'JetBrains Mono', monospace; text-shadow: 0 1px 5px #000; }
+#bonus { left: auto; right: 2.5%; color: #ffe96f; }
+#score { font-size: clamp(16px,2.4vw,25px); margin-right: 12px; }
+#best { color: #c8d6eb; }
+.story { margin: 20px 0; }
+footer { border-top: 1px solid var(--line); padding-top: 15px; color: #a7b2c5; font-size: 13px; gap: 12px 22px; }
+footer span { white-space: nowrap; }
+kbd { font: 12px Onest; padding: 2px 6px; border-radius: 5px; background: #ffffff0b; border: 1px solid #ffffff24; color: var(--bright); }
+i { display: inline-block; height: 13px; width: 10px; background: #ffde63; border-radius: 60% 60% 45% 45%; vertical-align: middle; }
+.ice { background: #67ebff; width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); }
+a { margin-left: auto; color: var(--text); }
+.btn { min-height: 40px; height: auto; border-radius: 10px; }
+#play { min-width: 110px; justify-content: center; }
+@media (max-width: 560px) {
+  header > div, .story > div { flex-basis: 100%; }
+  header, .story { margin: 10px 0; }
+  p { font-size: 13px; }
+  main { padding: 10px 0; }
+  .score, #bonus { font-size: 11px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  section, .story { animation: arrive 230ms var(--ease-out); }
+  @keyframes arrive { from { opacity: .5; transform: translateY(6px); } }
+}

@@ -18,3 +18,15 @@ a { color: var(--yellow); }
 .btn:hover { filter: brightness(1.15); }
 .btn.primary { background: var(--yellow); color: #17140a; border-color: transparent; }
 .btn.ghost { background: transparent; }
+
+/* Les pages internes partagent la même réponse au clavier et à la souris. */
+[hidden] { display: none !important; }
+:root { --ease-out: cubic-bezier(.23, 1, .32, 1); }
+:where(button, select, a, summary, input, textarea):focus-visible {
+  outline: 2px solid var(--yellow); outline-offset: 3px;
+}
+:where(button, .btn, nav a) { transition: background-color 140ms ease, color 140ms ease, transform 130ms var(--ease-out); }
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, .btn, nav a):not(:disabled):active:not(:focus-visible) { transform: scale(.97); }
+}
+@media (hover: none) { .btn:hover { filter: none; } }

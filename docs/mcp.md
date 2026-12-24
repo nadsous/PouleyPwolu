@@ -37,6 +37,58 @@ node .\pouleypwolu-mcp.mjs --read https://example.com/
 Essaie « Ouvre https://example.com avec PouleyPwolu, donne-moi son titre et ses
 liens puis ferme la session ». Le navigateur ne démarre qu’à la première navigation.
 
+## Projets et routines
+
+Depuis la 0.3.3, ouvre **Nouvel onglet → Projets IA**. Un clic droit sur une
+page, une sélection ou un groupe prépare un brouillon avec les sources à relire.
+Les adresses sont filtrées et les recherches retirées. La sélection est du texte
+brut. Vérifie son contenu avant de l’enregistrer. Les notes acceptent aussi les
+fichiers Markdown et texte. L’export Markdown contient la fiche et sa dernière
+réponse. Les projets sont conservés dans le stockage local du profil avec une
+version précédente. Ce stockage ne convient pas aux mots de passe.
+
+### Codex et Claude Code
+
+Sous Windows, le bouton **Connecter un agent** donne les commandes PowerShell
+pour l’emplacement exact du navigateur. Les deux commandes suivantes utilisent
+l’installation standard. Elles enregistrent un serveur pour l’utilisateur dans
+chaque client installé. Leurs conditions et leurs éventuels quotas restent applicables.
+
+```powershell
+$script = Join-Path $env:LOCALAPPDATA 'PouleyPwolu\Navigateur\pouleypwolu-mcp.mjs'
+codex mcp add pouleypwolu -- node $script --client codex
+claude mcp add --scope user --transport stdio pouleypwolu -- node $script --client claude
+```
+
+Ouvre une nouvelle session du client. Choisis une fiche, vérifie les notes, puis
+sélectionne **Partager 1 h** pour le client voulu. Demande à l’assistant de lire
+la fiche avec `browser_project`. La réponse précédente et le reste des projets ne
+sont pas inclus. Chaque nouveau partage remplace le précédent pour ce client.
+**Révoquer le partage** supprime la copie, sans rappeler le contenu déjà lu.
+La suppression du projet lui-même est indépendante. Pour retirer le connecteur,
+utilise `codex mcp remove pouleypwolu` ou `claude mcp remove --scope user pouleypwolu`.
+
+L’option `--client` choisit un emplacement local, sans authentifier le logiciel.
+Le partage est un fichier en clair dans `%LOCALAPPDATA%\PouleyPwolu\Partages`,
+accessible aux programmes du même compte Windows. Le serveur refuse le fichier
+après une heure. Le navigateur le nettoie à l’expiration ou au démarrage suivant.
+
+### Ollama sur cet ordinateur
+
+Avec Ollama en cours d’exécution, utilise **Détecter les modèles**, sélectionne un
+modèle déjà installé, indique une tâche et clique sur **Lancer sur ce PC**. Le
+navigateur ne télécharge aucun poids. Il appelle le service de confiance sur
+`127.0.0.1:11434` et demande de décharger le modèle à la fin de la réponse. Il
+écarte les modèles reconnus comme distants. La génération n’a pas d’outil ou
+d’accès automatique aux pages ni aux fichiers du PC.
+
+Pour une routine, choisis une échéance, une fréquence et coche l’exécution locale
+avant d’enregistrer. Le navigateur doit être ouvert. Une seule fiche est traitée
+à la fois. Si la mémoire disponible ne dépasse pas la taille du modèle de 1 Gio
+ou si sa mesure est indisponible, la tâche attend. Les échéances manquées ne se
+cumulent pas. Une erreur ou un arrêt désactive la routine jusqu’à sa réactivation.
+Sans exécution automatique, les échéances restent des rappels silencieux dans la liste.
+
 ## Profils, connexions et mots de passe
 
 Sans option, la session fonctionne en arrière-plan avec un profil temporaire. Ses
@@ -78,6 +130,10 @@ déjà lancée. Ferme aussi le client MCP pour empêcher tout redémarrage.
 | `browser_select` | Active un onglet par son identifiant et tente de le lire. |
 | `browser_snapshot` | Liste jusqu’à 100 contrôles et leurs références, sans les valeurs des champs. |
 | `browser_click`, `browser_fill` | Avec `--interact`, agit sur une référence de la dernière liste après confirmation. |
+| `browser_find` | Cherche dans le début du texte filtré et renvoie au plus cinq extraits. |
+| `browser_new_tab`, `browser_close_tab` | Ouvre un onglet. La fermeture individuelle est limitée au mode temporaire sans fenêtre. |
+| `browser_back`, `browser_forward` | Parcourt l’historique de l’onglet dédié. Relis la page après la navigation. |
+| `browser_project` | Avec `--client codex` ou `--client claude`, lit la fiche partagée pendant une heure. |
 | `browser_close` | Ferme l’instance dédiée. Une nouvelle navigation démarre une autre session. |
 
 ## Journal et limites de confidentialité

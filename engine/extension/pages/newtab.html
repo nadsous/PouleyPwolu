@@ -1,67 +1,45 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nouvel onglet</title>
-  <link rel="stylesheet" href="pages.css" />
-  <style>
-    body { display: grid; place-items: center; overflow: auto;
-      background: radial-gradient(80% 60% at 50% 0%, rgba(255, 225, 0, 0.07), transparent 70%), radial-gradient(70% 50% at 50% 100%, rgba(21, 101, 216, 0.1), transparent 70%), var(--panel); }
-    main { width: min(620px, 90vw); text-align: center; padding: 20px 0; }
-    .poule { width: 104px; height: 104px; margin: 0 auto 18px; animation: bob 2.6s ease-in-out infinite; cursor: pointer; }
-    .poule.peck { animation: peck 0.25s ease-in-out 3; transform-origin: 50% 90%; }
-    @keyframes bob { 50% { transform: translateY(-6px); } }
-    @keyframes peck { 50% { transform: rotate(-16deg); } }
-    h1 { margin: 0; font-size: 30px; color: var(--bright); font-weight: 600; letter-spacing: -0.01em; }
-    .clock { color: var(--muted); margin: 4px 0 26px; font-family: 'JetBrains Mono', monospace; font-size: 13px; }
-    form { display: flex; flex-direction: column; gap: 10px; }
-    .box { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 18px; border-radius: 16px; background: var(--elev); border: 1.5px solid var(--line); transition: border-color 0.2s, box-shadow 0.2s; }
-    .box:focus-within { border-color: var(--yellow); box-shadow: 0 0 0 4px rgba(255, 225, 0, 0.12); }
-    .box svg { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; flex: none; }
-    [hidden] { display: none !important; }
-    input { min-width: 0; flex: 1; height: 100%; background: none; border: 0; outline: none; color: var(--bright); font: 17px 'Onest', sans-serif; }
-    #assistant { color: var(--bright); background: var(--elev); font: inherit; border: 1px solid var(--line); padding: 5px 9px; border-radius: 8px; }
-    #assistant:focus-visible { outline: 2px solid var(--yellow); }
-    .providers { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--muted); }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-    .trust { margin-top: 30px; display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
-    .trust span { display: inline-flex; gap: 6px; align-items: center; }
-    .trust i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; display: inline-block; }
-    .lg { display: inline-grid; width: 18px; height: 18px; }
-    .lg:empty { display: none; }
-    .lg svg { width: 18px; height: 18px; }
-    .btn.primary .lg { background: #fff; border-radius: 6px; padding: 2px; width: 22px; height: 22px; box-sizing: border-box; }
-    .btn.primary .lg svg { width: 18px; height: 18px; }
-    .game { position: fixed; bottom: 16px; right: 18px; font-size: 12.5px; color: var(--muted); text-decoration: none; }
-    .game:hover { color: var(--yellow); }
-  </style>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="newtab.css">
 </head>
 <body>
   <main>
-    <div class="poule" id="poule" title="Cot cot !"></div>
+    <button class="poule" id="poule" aria-label="Faire picorer Pouley" type="button"></button>
     <h1 id="greet">Bonjour</h1>
     <div class="clock" id="clock"></div>
-    <form id="f">
-      <label class="box">
-        <svg viewBox="0 0 24 24"><path d="M17 17L21 21"/><path d="M3 11C3 15.4183 6.58172 19 11 19C13.213 19 15.2161 18.1015 16.6644 16.6493C18.1077 15.2022 19 13.2053 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11Z"/></svg>
-        <input name="q" id="q" autocomplete="off" autofocus placeholder="Rechercher…" />
-      </label>
-      <div class="actions">
-        <button class="btn primary" type="submit" data-go="search"><span class="lg" id="lg-engine"></span><span id="t-engine">Rechercher</span></button>
-        <button class="btn" type="submit" data-go="search2" id="b-engine2" hidden><span class="lg" id="lg-engine2"></span><span id="t-engine2"></span></button>
-        <button class="btn" type="submit" data-go="ask" id="ask"><span class="lg" id="lg-ai"></span><span id="t-ai">Demander</span></button>
+    <form id="f" role="search">
+      <div class="box">
+        <span class="lg engine" id="lg-engine"></span>
+        <input name="q" id="q" aria-label="Rechercher ou poser une question" autocomplete="off" autofocus placeholder="Rechercher…">
+        <button id="submit" class="btn primary" type="submit" data-go="search" aria-label="Rechercher">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </button>
       </div>
-      <label class="providers">Assistant pour cet onglet <select id="assistant"></select> <span>Maj + Entrée</span></label>
+      <div class="actions">
+        <button class="btn ghost" type="submit" data-go="search2" id="b-engine2" hidden>
+          <span class="lg" id="lg-engine2"></span><span id="t-engine2"></span><kbd>Ctrl ↵</kbd>
+        </button>
+        <div class="ai">
+          <label><span class="lg" id="lg-ai"></span><select id="assistant" aria-label="Assistant pour cet onglet"></select></label>
+          <button type="submit" data-go="ask" id="ask">Demander <kbd>Maj ↵</kbd></button>
+        </div>
+      </div>
     </form>
-    <div class="trust">
-      <span><i></i>Zéro télémétrie</span>
-      <span><i></i>Bouclier anti-traqueurs actif</span>
-      <span><i></i>HTTPS partout</span>
-      <a href="historique.html" style="color:inherit">Historique</a>
-    </div>
+    <nav aria-label="Accès rapides">
+      <a href="projets.html"><span data-icon="ia"></span>Projets IA</a>
+      <a href="historique.html"><span data-icon="historique"></span>Historique</a>
+      <a href="telechargements.html"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>Téléchargements</a>
+      <a href="jeu.html" title="Pouley contre le Renard"><span data-icon="jeu"></span>Jouer</a>
+    </nav>
   </main>
-  <a class="game" href="jeu.html">🦊 Jouer à Pouley contre le Renard</a>
+  <footer><span data-icon="bouclier"></span><span id="protection"></span></footer>
   <script src="../lib/sprites.js"></script>
+  <script src="../lib/icons.js"></script>
   <script src="../lib/brand-logos.js"></script>
   <script src="../lib/config.js"></script>
   <script src="newtab.js"></script>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Projets IA</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="projets.css">
+</head>
+<body>
+  <header class="top">
+    <h1><span class="mark" data-icon="ia"></span>Projets IA</h1>
+    <span class="grow"></span>
+    <a class="btn sm" href="acces.html"><span data-icon="historique"></span>Journal des accès</a>
+    <button class="btn sm" id="new"><span data-icon="plus"></span>Nouveau projet</button>
+  </header>
+  <main>
+    <aside>
+      <h2 class="nav-title">Mes projets <span id="count"></span></h2>
+      <input id="filter" type="search" aria-label="Rechercher un projet" placeholder="Rechercher…">
+      <nav id="projects" aria-label="Projets"></nav>
+      <div id="empty">Enregistre ta première fiche pour la retrouver ici.</div>
+      <details>
+        <summary>Connecter un agent</summary>
+        <p>Avec Node.js 22.4 ou plus récent et le client installé, copie la commande dans PowerShell. Redémarre ensuite le client.</p>
+        <button class="btn sm" id="codex">Copier pour Codex</button>
+        <button class="btn sm" id="claude">Copier pour Claude Code</button>
+        <p>Le navigateur de l’agent est séparé du tien. Les commandes activent la lecture seule.</p>
+      </details>
+    </aside>
+    <section>
+      <div id="status" role="status"></div>
+      <form id="editor">
+        <div class="line heading">
+          <input id="name" required maxlength="90" aria-label="Nom du projet" placeholder="Projet sans titre">
+          <button class="btn primary" type="submit" id="save">Enregistrer</button>
+        </div>
+        <label for="notes">Notes et sources</label>
+        <div class="paper">
+          <textarea id="notes" rows="5" maxlength="8000" placeholder="Ajoute des notes ou des liens pour donner du contexte à ton assistant."></textarea>
+          <div class="line sources">
+            <button type="button" class="btn sm" id="import"><span aria-hidden="true">＋</span> Importer des notes</button>
+            <input type="file" id="source" accept=".txt,.md,text/plain,text/markdown" hidden>
+            <button type="button" class="btn sm" id="export">Exporter en Markdown</button>
+            <small id="letters"></small>
+          </div>
+        </div>
+        <label for="task">Tâche</label>
+        <textarea id="task" rows="3" maxlength="2000" placeholder="Par exemple, résume les sources en cinq points et indique ce qui reste à vérifier."></textarea>
+        <details id="routine">
+          <summary>Planifier une routine <span id="schedule"></span></summary>
+          <div class="line">
+            <label>Échéance<input type="datetime-local" id="due"></label>
+            <label>Répéter<select id="interval"><option value="0">Jamais</option><option value="1">Chaque jour</option><option value="7">Chaque semaine</option></select></label>
+          </div>
+
+          <label class="auto"><input type="checkbox" id="auto"> Lancer Ollama à l’échéance quand le navigateur est ouvert</label>
+        </details>
+        <div class="line" id="management">
+          <button class="btn sm" type="button" id="done">Terminer</button>
+          <button class="btn sm" type="button" id="undo">Version précédente</button>
+          <button class="btn sm danger" type="button" id="remove">Supprimer</button>
+        </div>
+      </form>
+      <div id="methods" class="line" role="group" aria-label="Choisir un assistant">
+        <button id="local" aria-pressed="true" aria-controls="onDevice">Sur ce PC</button>
+        <button id="remote" aria-pressed="false" aria-controls="linked">Codex et Claude</button>
+      </div>
+      <article id="onDevice">
+        <div class="line local-model">
+          <label>Modèle Ollama<select id="model"><option value="">Aucun</option></select></label>
+          <button type="button" class="btn sm" id="detect">Détecter les modèles</button>
+          <button class="btn sm" id="run">Lancer sur ce PC</button>
+          <button class="btn sm" id="stop" hidden>Arrêter</button>
+        </div>
+        <p>Détecte les modèles déjà installés avec Ollama, puis choisis-en un. Seule cette fiche sera envoyée au serveur de ce PC. Une routine attend si la mémoire disponible est insuffisante.</p>
+        <output id="answer"></output>
+      </article>
+      <article id="linked" hidden>
+        <p>Le partage donne accès au titre, aux notes et à la tâche pendant une heure. Il remplace la fiche précédente pour ce client. Retire les données confidentielles avant de partager.</p>
+        <div class="line">
+          <select id="client" aria-label="Assistant"><option value="codex">Codex</option><option value="claude">Claude Code</option></select>
+          <button id="share" class="btn sm">Partager 1 h</button>
+          <button id="revoke" class="btn sm">Révoquer le partage</button>
+          <button id="copy" class="btn sm">Copier la fiche</button>
+        </div>
+        <p>Dans le client connecté, demande « Lis ma fiche avec browser_project de PouleyPwolu et aide-moi à réaliser la tâche ». Aucune requête IA automatique.</p>
+      </article>
+    </section>
+  </main>
+  <script src="../lib/icons.js"></script>
+  <script type="module" src="projets.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

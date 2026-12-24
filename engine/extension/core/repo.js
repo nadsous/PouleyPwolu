@@ -70,8 +70,8 @@ function badgeRead() {
   const m = /^\((\d+)\+?\)/.exec(t) || /\((\d+)\)\s*$/.exec(t) || /\((\d+)\)/.exec(t.split(/[-–|·]/)[0] || '');
   let n = m ? parseInt(m[1], 10) : 0;
   let gitlab = false;
-  if (location.hostname === 'github.com' && document.querySelector('.AppHeader-button--hasIndicator, a.notification-indicator .mail-status.unread, notification-indicator [data-target$="badge"]:not([hidden]), [data-target="notification-indicator.badge"]:not([hidden])')) n = Math.max(n, -1);
-  if (document.querySelector('meta[property="og:site_name"][content="GitLab"], meta[name="description"][content*="GitLab"], .gl-app, body[data-page]') && /gitlab/i.test(document.documentElement.innerHTML.slice(0, 20000))) {
+  if (location.hostname === 'github.com' && document.querySelector('.AppHeader-button--hasIndicator, a.notification-indicator .mail-status.unread, notification-indicator [data-target$="badge"]:not([hidden]), [data-target="notification-indicator.badge"]:not([hidden])')) n = n || -1;
+  if (document.querySelector('meta[property="og:site_name"][content="GitLab"], meta[name="description"][content*="GitLab"], .gl-app, body[data-page]') && /gitlab/i.test(location.host + ' ' + document.title + ' ' + (document.querySelector('meta[property="og:site_name"]')?.content || ''))) {
     gitlab = true;
     const el = document.querySelector('.todos-count, .js-todos-count, [data-testid="todos-shortcut-button"] .gl-badge, a[href$="/dashboard/todos"] .gl-badge');
     const v = el ? parseInt((el.textContent || '').replace(/\D/g, ''), 10) : 0;
@@ -80,10 +80,10 @@ function badgeRead() {
   return { n: n > 999 ? 999 : n, gitlab, host: location.hostname };
 }
 
-async function pollBadges() {
+async function pollBadges(ids) {
   let changed = false;
   for (const rt of runtime.values()) {
-    if (rt.chromeId == null || rt.loading) continue;
+    if (rt.chromeId == null || rt.loading || rt.asleep || (ids && !ids.has(rt.chromeId))) continue;
     let res = null;
     try { [{ result: res }] = await chrome.scripting.executeScript({ target: { tabId: rt.chromeId }, func: badgeRead }); } catch { continue; }
     if (!res) continue;
@@ -92,4 +92,22 @@ async function pollBadges() {
   }
   if (changed) scheduleBroadcast();
 }
-setInterval(() => { ready.then(pollBadges).catch(() => {}); }, 15000);
+// Firefox prévient déjà des changements de titre, y compris en arrière-plan.
+let badgeTimer;
+const pending = new Set();
+function updateBadge(tabId) {
+  pending.add(tabId);
+  if (badgeTimer) return;
+  badgeTimer = setTimeout(async () => {
+    badgeTimer = null;
+    await ready;
+    const ids = new Set(pending);
+    pending.clear();
+    await pollBadges(ids);
+  }, 400);
+}
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (change.status === 'complete' || change.title !== undefined) updateBadge(id);
+});
+chrome.tabs.onActivated.addListener(({ tabId }) => updateBadge(tabId));
+ready.then(() => pollBadges());

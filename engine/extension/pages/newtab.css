@@ -1,0 +1,64 @@
+body {
+  min-height: 100%; height: auto; display: grid; grid-template-rows: 1fr auto;
+  background: radial-gradient(ellipse at 50% 25%, #222225 0%, #171719 64%, #141416);
+  --muted: #a4a4af;
+}
+main { align-self: center; width: min(640px, 92vw); margin: 0 auto; text-align: center; padding: 48px 0 30px; }
+button, select { font: inherit; background: none; color: inherit; border: 0; cursor: pointer; }
+.poule { display: block; width: 82px; height: 82px; margin: 0 auto 18px; padding: 0; border-radius: 12px; }
+h1 { margin: 0; color: var(--bright); font-size: clamp(26px, 4vw, 36px); font-weight: 600; letter-spacing: -.04em; line-height: 1.18; }
+.clock { margin: 8px 0 32px; min-height: 21px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+form { background: #222225; border-radius: 20px; border: 1px solid #39393e; box-shadow: 0 10px 24px -14px #0008; }
+form:focus-within { border-color: #b8a537; box-shadow: 0 0 0 3px #ffe1000b, 0 14px 28px -16px #000b; }
+.box { display: flex; gap: 14px; align-items: center; padding: 12px 12px 10px 20px; }
+input:focus-visible { outline: none; }
+input { flex: 1; width: 0; min-width: 0; height: 42px; background: none; color: var(--bright); border: 0; font: 16px Onest, sans-serif; outline: none; }
+input::placeholder { opacity: 1; color: var(--muted); }
+.lg { display: grid; place-items: center; flex: none; }
+.lg:empty { display: none; }
+.lg svg { display: block; width: 17px; height: 17px; }
+.engine svg { width: 23px; height: 23px; }
+#submit { justify-content: center; padding: 0; width: 38px; height: 38px; border-radius: 12px; }
+#submit svg, nav svg, footer svg { display: block; width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; }
+#submit svg { stroke-width: 2; }
+.actions { border-top: 1px solid var(--line); display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 10px; }
+.ai { display: flex; align-items: center; justify-content: space-between; flex: 1; min-width: 0; gap: 6px; }
+.ai label { display: flex; align-items: center; gap: 4px; padding-left: 9px; min-width: 0; border-radius: 9px; }
+.ai select { height: 34px; font-size: 13px; min-width: 0; border-radius: 7px; color: var(--text); }
+.ai option { background: var(--panel); }
+#ask, #b-engine2 { display: inline-flex; gap: 9px; align-items: center; height: 34px; padding: 0 9px; border-radius: 9px; font: 500 13px Onest, sans-serif; color: var(--text); }
+#b-engine2 { border-color: transparent; }
+#b-engine2:not([hidden]) + .ai { flex-basis: 295px; }
+kbd { border: 1px solid #ffffff20; padding: 1px 5px; background: #ffffff06; color: var(--muted); border-radius: 5px; font: 11px/1.5 Onest, sans-serif; white-space: nowrap; }
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 22px; }
+nav a, footer { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted); text-decoration: none; font-size: 13px; }
+nav a { min-height: 38px; padding: 0 11px; border-radius: 10px; }
+nav svg { width: 17px; height: 17px; }
+footer { padding: 16px 10px 22px; font-size: 12px; }
+footer svg { width: 15px; height: 15px; }
+@media (hover: hover) and (pointer: fine) {
+  nav a:hover, .ai label:hover, #ask:hover, #b-engine2:hover { background: #ffffff0c; color: var(--bright); }
+  nav a:hover svg { color: var(--yellow); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .poule.peck { animation: peck 220ms cubic-bezier(.77,0,.175,1); transform-origin: 50% 90%; }
+  @keyframes peck { 50% { transform: rotate(-16deg); } }
+}
+@media (max-width: 530px) {
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 320px; margin-inline: auto; }
+  nav a { justify-content: start; padding-inline: 5px; font-size: 12px; }
+  .box { gap: 8px; padding-left: 12px; }
+  .clock { margin-bottom: 22px; }
+}
+@media (max-width: 360px) {
+  kbd { display: none; }
+  .actions { padding-inline: 4px; }
+  .ai label { padding-left: 6px; }
+  nav a { flex-direction: column; gap: 5px; padding: 6px 0; }
+}
+@media (max-height: 550px) {
+  main { padding: 18px 0; }
+  .poule { width: 52px; height: 52px; margin-bottom: 10px; }
+  .clock { margin-bottom: 16px; }
+  nav { margin-top: 10px; }
+}

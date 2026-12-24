@@ -6,6 +6,8 @@
 // « vue » qui affiche un onglet éveillé ; un onglet en veille n'existe que dans l'état.
 import '../lib/config.js';
 import '../lib/icons.js';
+import { parentChoices, pruneGroups } from './folders.js';
+import { pressure, idleMinutes, candidates } from './memory.js';
 import { Store, uid, makePoulailler } from './state.js';
 import * as focus from './focus.js';
 import { siteOf } from '../lib/trackers.js';
@@ -154,6 +156,7 @@ function bind(recId, chromeId) {
   rt.chromeId = chromeId;
   runtime.set(recId, rt);
   byChrome.set(chromeId, recId);
+  refreshSecurity(rt, findTab(recId)?.rec.url);
   persistBindings();
   return rt;
 }
@@ -196,17 +199,48 @@ async function ensureView(recId, active = false) {
   return job;
 }
 
-// Met un onglet en veille, comme l'économiseur de mémoire de Chrome : son onglet Chromium
-// est déchargé (la page quitte la mémoire) mais garde son historique, sa session et sa
-// position ; il se recharge tout seul quand on l'affiche.
-function sleepView(recId) {
-  const rt = runtime.get(recId);
-  if (!rt || rt.chromeId == null || rt.asleep || recId === currentTabId) return;
-  rt.asleep = true;
-  chrome.tabs.discard(rt.chromeId).then((tab) => {
-    if (tab && tab.id !== rt.chromeId) { byChrome.delete(rt.chromeId); bind(recId, tab.id); }
-  }).catch(() => { rt.asleep = false; destroyView(recId); scheduleBroadcast(); });
+function protectedTab(id, rec) {
+  const rt = runtime.get(id);
+  if (!rec) {
+    const f = findTab(id);
+    if (!f?.poulailler) return true;
+    rec = f.rec;
+  }
+  const split = snapshotExtra.split;
+  return rec.keepAwake || rec.pinned || rec.url.startsWith('pouley://projets') || id === currentTabId ||
+    rt?.audible || rt?.floating || rt?.loading || rt?.edited ||
+    (split && [split.a, split.b, split.c].includes(id));
 }
+
+// Un refus de Gecko laisse la page ouverte, avec son état intact.
+async function sleepView(id, automatic = false) {
+  const rt = runtime.get(id);
+  if (!rt || rt.chromeId == null || rt.asleep || rt.discarding || id === currentTabId) return false;
+  const chromeId = rt.chromeId;
+  rt.discarding = true;
+  try {
+    if (!await chrome.pouleyPrivate.canRest(chromeId)) return false;
+    if (runtime.get(id) !== rt || rt.chromeId !== chromeId || id === currentTabId || (automatic && protectedTab(id))) return false;
+    await chrome.tabs.discard(chromeId);
+    const tab = await chrome.tabs.get(chromeId);
+    if (rt.chromeId !== chromeId) return false;
+    rt.asleep = !!tab.discarded;
+    if (rt.asleep) scheduleBroadcast();
+    return rt.asleep;
+  } catch { return false; }
+  finally { rt.discarding = false; }
+}
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type !== 'tab.edited' || !sender.tab) return;
+  const rt = runtime.get(byChrome.get(sender.tab.id));
+  if (rt) rt.edited = true;
+});
+chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+  if (frameId) return;
+  const rt = runtime.get(byChrome.get(tabId));
+  if (rt) { rt.edited = false; rt.changedAt = Date.now(); }
+});
 
 // Retire la vue d'un onglet : son onglet Chromium est fermé, l'onglet reste dans la barre.
 function destroyView(recId) {
@@ -275,6 +309,7 @@ function openTab({ url, input, poulaillerId, background, ephemeral, index, group
 function activateTab(tabId) {
   const f = findTab(tabId);
   if (!f) return;
+  markInactive(currentTabId);
   currentTabId = tabId;
   f.rec.lastActive = Date.now();
   if (f.poulailler) {
@@ -284,7 +319,6 @@ function activateTab(tabId) {
   ensureView(tabId, true).catch((err) => console.warn('[onglet]', err));
   store.save();
   persistBindings();
-  setTimeout(enforceAwakeLimit, 1500);
   scheduleBroadcast();
 }
 
@@ -433,59 +467,49 @@ async function zoom(delta) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Veille des onglets et archivage automatique (comme Arc)
 
-const MEMORY_MODES = {
-  econome: { sleepMinutes: 5, maxAwake: 4 },
-  equilibre: { sleepMinutes: 15, maxAwake: 8 },
-  performance: { sleepMinutes: 60, maxAwake: 0 },
-};
-const memoryMode = () => MEMORY_MODES[S().memoryMode] || MEMORY_MODES.equilibre;
-
-function canSleep(id, rt) {
-  return rt.chromeId != null && !rt.asleep && id !== currentTabId && !rt.audible && !rt.floating;
+function markInactive(id) {
+  const f = id && findTab(id);
+  if (f) f.rec.lastActive = Date.now();
 }
 
-function enforceAwakeLimit() {
-  const max = memoryMode().maxAwake;
-  if (!max) return;
-  const awake = [...runtime.entries()].filter(([, rt]) => rt.chromeId != null && !rt.asleep);
-  if (awake.length <= max) return;
-  const sleepable = awake.filter(([id, rt]) => canSleep(id, rt))
-    .map(([id]) => ({ id, last: (findTab(id) || { rec: {} }).rec.lastActive || 0 }))
-    .sort((a, b) => a.last - b.last);
-  for (const t of sleepable.slice(0, awake.length - max)) sleepView(t.id);
-  scheduleBroadcast();
-}
-
-function housekeeping() {
+let lowSamples = 0;
+async function housekeeping() {
   const now = Date.now();
-  const custom = S().memoryMode === 'perso';
-  const sleepMs = (custom ? S().sleepAfterMinutes || 0 : memoryMode().sleepMinutes) * 60000;
-  if (sleepMs > 0) {
-    for (const [id, rt] of runtime) {
-      if (!canSleep(id, rt)) continue;
-      const f = findTab(id);
-      if (f && now - (f.rec.lastActive || 0) > sleepMs) sleepView(id);
+  const memory = S().memoryMode === 'perso' ? null : await chrome.system.memory.getInfo().catch(() => null);
+  lowSamples = pressure(lowSamples, memory);
+  const entries = [];
+  for (const p of store.state.poulaillers) {
+    for (const rec of p.tabs) {
+      const rt = runtime.get(rec.id);
+      if (rt?.chromeId == null || rt.asleep) continue;
+      const last = Math.max(rec.lastActive || 0, rt.changedAt || 0);
+      entries.push({ id: rec.id, last, protected: protectedTab(rec.id, rec) });
     }
   }
-  enforceAwakeLimit();
+  for (const t of candidates(entries, now, idleMinutes(S(), lowSamples))) {
+    if (await sleepView(t.id, true)) break;
+  }
+  let changed = false;
   const archiveMs = (S().archiveAfterHours || 0) * 3600000;
   if (archiveMs > 0) {
     store.state.archive = store.state.archive || [];
     for (const p of store.state.poulaillers) {
       const keep = [];
       for (const t of p.tabs) {
-        if (!t.pinned && t.id !== currentTabId && now - (t.lastActive || now) > archiveMs) {
+        const rt = runtime.get(t.id);
+        if (!protectedTab(t.id, t) && (!rt || rt.chromeId == null || rt.asleep) &&
+            now - Math.max(t.lastActive || now, rt?.changedAt || 0) > archiveMs) {
+          changed = true;
           destroyView(t.id);
           runtime.delete(t.id);
           if (!t.ephemeral && /^https?:/.test(t.url)) store.state.archive.unshift({ url: t.url, title: t.title, favicon: t.favicon, at: now, poulailler: p.name });
         } else keep.push(t);
       }
-      p.tabs = keep;
+      if (p.tabs.length !== keep.length) { p.tabs = keep; normalizeGroups(p); }
     }
-    store.state.archive = store.state.archive.slice(0, 100);
+    if (changed) store.state.archive = store.state.archive.slice(0, 100);
   }
-  store.save();
-  scheduleBroadcast();
+  if (changed) { store.save(); scheduleBroadcast(); }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -547,7 +571,7 @@ function normalizeGroups(p) {
     } else { out.push(t); placed.add(t.id); }
   }
   p.tabs = [...pinned, ...out];
-  p.groups = groups.filter((g) => out.some((t) => t.groupId === g.id));
+  p.groups = pruneGroups(groups, out);
 }
 
 function nextGroupColor(p) {
@@ -749,7 +773,12 @@ export const commands = {
   'tab.duplicate': (id) => { const f = findTab(id || currentTabId); if (f) openTab({ url: f.rec.url, poulaillerId: f.poulailler && f.poulailler.id }); },
   'tab.reopen': () => reopenClosed(),
   'tab.zoom': (d) => zoom(Number(d) || 0),
-  'tab.sleep': (id) => { if (id !== currentTabId) { sleepView(id); scheduleBroadcast(); } },
+  'tab.sleep': (id) => sleepView(id),
+  'memory.free': async () => {
+    let count = 0;
+    for (const id of [...runtime.keys()]) if (!protectedTab(id) && await sleepView(id, true)) count++;
+    return count;
+  },
   'tab.menu': (id) => {
     const f = findTab(id);
     if (!f) return;
@@ -771,6 +800,7 @@ export const commands = {
       { label: 'Dupliquer', click: () => commands['tab.duplicate'](id) },
       { label: 'Copier l’adresse', click: () => sendUi('clipboard', f.rec.url) },
       awake ? { label: rt.muted ? 'Réactiver le son' : 'Couper le son', click: () => commands['tab.mute'](id) } : null,
+      f.poulailler && !f.rec.pinned ? { label: 'Garder éveillé', type: 'checkbox', checked: !!f.rec.keepAwake, click: () => updateRec(id, { keepAwake: !f.rec.keepAwake }) } : null,
       awake && id !== currentTabId ? { label: 'Mettre en veille', click: () => commands['tab.sleep'](id) } : null,
       others.length ? { label: 'Déplacer vers', submenu: others.map((p) => ({ label: p.name, click: () => moveTab({ id, poulaillerId: p.id, pinned: false, index: 0 }) })) } : null,
       { type: 'separator' },
@@ -788,7 +818,7 @@ export const commands = {
     if (!p) return;
     popupMenu([
       { label: 'Modifier…', click: () => sendUi('shortcut', 'edit-poulailler:' + id) },
-      { label: 'Mettre tous les onglets en veille', click: () => { for (const t of p.tabs) if (t.id !== currentTabId) sleepView(t.id); scheduleBroadcast(); } },
+      { label: 'Mettre tous les onglets en veille', click: () => { for (const t of p.tabs) if (!protectedTab(t.id)) sleepView(t.id, true); scheduleBroadcast(); } },
       { label: 'Fermer les onglets non épinglés', click: () => { for (const t of p.tabs.filter((x) => !x.pinned)) closeTab(t.id); } },
       { type: 'separator' },
       { label: 'Supprimer le poulailler', enabled: store.state.poulaillers.length > 1, click: () => sendUi('shortcut', 'edit-poulailler:' + id) },
@@ -884,7 +914,9 @@ export const commands = {
   'group.ungroup': (id) => {
     for (const p of store.state.poulaillers) {
       if (!groupsOf(p).some((g) => g.id === id)) continue;
-      for (const t of p.tabs) if (t.groupId === id) delete t.groupId;
+      const parentId = p.groups.find(g => g.id === id).parentId;
+      for (const g of p.groups) if (g.parentId === id) g.parentId = parentId;
+      for (const t of p.tabs) if (t.groupId === id) t.groupId = parentId;
       normalizeGroups(p);
     }
     store.save();
@@ -892,10 +924,36 @@ export const commands = {
   },
   'group.closeTabs': (id) => { for (const t of activePoulailler().tabs.filter((x) => x.groupId === id)) closeTab(t.id); },
   'group.newTab': (id) => openTab({ url: 'pouley://newtab', groupId: id }),
+  'group.move': ({ id, parentId }) => {
+    const p = activePoulailler();
+    const g = groupsOf(p).find(item => item.id === id);
+    if (!g || (parentId && !parentChoices(p.groups, id).some(item => item.id === parentId))) return;
+    g.parentId = parentId || undefined;
+    normalizeGroups(p);
+    store.save();
+    scheduleBroadcast();
+  },
   'group.menu': (id) => {
     const g = groupsOf(activePoulailler()).find((x) => x.id === id);
     if (!g) return;
     popupMenu([
+      { label: 'Ranger dans…', submenu: [
+        { label: 'Racine du poulailler', type: 'checkbox', checked: !g.parentId, click: () => commands['group.move']({ id }) },
+        ...parentChoices(groupsOf(activePoulailler()), id).map(folder => ({
+          label: folder.name, type: 'checkbox', checked: g.parentId === folder.id,
+          click: () => commands['group.move']({ id, parentId: folder.id }),
+        })),
+      ] },
+      { label: 'Préparer un projet IA avec ces liens', click: async () => {
+        const p = activePoulailler();
+        const outside = new Set(parentChoices(groupsOf(p), id).map(group => group.id));
+        const links = p.tabs.filter(t => t.groupId && !outside.has(t.groupId))
+          .map(t => self.PouleyConfig.shareablePage(t.url)).filter(Boolean);
+        if (!links.length) return sendUi('toast', { text: 'Aucun lien partageable dans ce groupe.' });
+        const key = 'draft-' + crypto.randomUUID();
+        await chrome.storage.session.set({ [key]: { name: g.name, text: [...new Set(links)].join('\n'), at: Date.now() } });
+        openPage('projets', '#' + key);
+      } },
       { label: 'Modifier le groupe…', click: () => sendUi('shortcut', 'edit-group:' + id) },
       { label: g.collapsed ? 'Déplier' : 'Replier', click: () => commands['group.update']({ id, collapsed: !g.collapsed }) },
       { label: 'Nouvel onglet dans ce groupe', click: () => commands['group.newTab'](id) },
@@ -1024,6 +1082,9 @@ chrome.tabs.onCreated.addListener((tab) => {
     const win = await chrome.windows.get(tab.windowId).catch(() => null);
     // Fenêtres privées et Tor : rien n'entre dans les poulaillers.
     if (!win || win.type !== 'normal' || win.incognito) return;
+    // onCreated peut précéder le chargement ou la sélection de l’onglet.
+    tab = await chrome.tabs.get(tab.id).catch(() => null);
+    if (!tab || byChrome.has(tab.id)) return;
     const opener = tab.openerTabId != null ? byChrome.get(tab.openerTabId) : null;
     const of = opener && findTab(opener);
     const url = fromChrome(tab.pendingUrl || tab.url);
@@ -1064,6 +1125,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   if (runtime.get(recId)?.floating) return;
   const f = findTab(recId);
   if (!f) return;
+  markInactive(currentTabId);
   currentTabId = recId;
   f.rec.lastActive = Date.now();
   if (f.poulailler) { f.poulailler.activeTab = recId; store.state.activePoulailler = f.poulailler.id; }
@@ -1071,6 +1133,19 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   persistBindings();
   scheduleBroadcast();
 });
+
+// N’afficher le cadenas qu’après confirmation de Gecko pour ce document.
+function refreshSecurity(rt, url) {
+  rt.https = false;
+  const id = rt.chromeId;
+  const sequence = rt.securitySequence = (rt.securitySequence || 0) + 1;
+  if (!url?.startsWith('https:') || rt.loading) return;
+  chrome.pouleyPrivate.isSecurePage(id, url).then(secure => {
+    if (!secure || id !== rt.chromeId || sequence !== rt.securitySequence) return;
+    rt.https = true;
+    scheduleBroadcast();
+  }).catch(() => {});
+}
 
 chrome.tabs.onUpdated.addListener(async (chromeId, change, tab) => {
   await ready;
@@ -1081,13 +1156,13 @@ chrome.tabs.onUpdated.addListener(async (chromeId, change, tab) => {
   if (change.status) rt.loading = change.status === 'loading';
   if (change.url) {
     patch.url = fromChrome(change.url);
-    rt.https = change.url.startsWith('https:');
     rt.penOn = false;
   }
+  if (change.url || change.status) refreshSecurity(rt, change.url || tab.url);
   if (change.url && pouleyPageFor(change.url)) chrome.tabs.update(chromeId, { url: pouleyPageFor(change.url) }).catch(() => {});
   if (change.title && !/^chrome-extension:\/\/[a-p]{32}\/?$/.test(change.title)) patch.title = change.title;
   if (change.favIconUrl !== undefined) patch.favicon = change.favIconUrl || null;
-  if (change.audible !== undefined) rt.audible = change.audible;
+  if (change.audible !== undefined) { rt.audible = change.audible; rt.changedAt = Date.now(); }
   if (change.discarded !== undefined) rt.asleep = change.discarded;
   if (change.mutedInfo) rt.muted = change.mutedInfo.muted;
   if (Object.keys(patch).length) updateRec(recId, patch);
@@ -1178,7 +1253,7 @@ export const ready = start();
 
 chrome.alarms.onAlarm.addListener(async (a) => {
   await ready;
-  if (a.name === 'pouley-menage') housekeeping();
+  if (a.name === 'pouley-menage') await housekeeping();
   if (a.name === 'pouley-focus') focusTick();
   if (a.name === 'pouley-extensions') {
     const updates = await ext.checkUpdates();
