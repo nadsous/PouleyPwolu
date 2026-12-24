@@ -30,8 +30,7 @@ WORK = Path(os.environ.get('POULEY_WORK') or LOCK.get('work', r'C:\pwff'))
 
 ADDON_MOZBUILD = '''# Extension intégrée de PouleyPwolu (copiée par scripts/prepare.py).
 JAR_MANIFESTS += ["jar.mn"]
-DIRS += ["tor", "langues"]
-FINAL_TARGET_FILES += ["pouleypwolu-mcp.mjs"]
+DIRS += ["tor", "langues", "mcp"]
 '''
 ADDON_JAR = '''browser.jar:
     builtin-addons/pouleypwolu/ (extension/**)
@@ -40,6 +39,11 @@ ADDON_JAR = '''browser.jar:
 TOR_MOZBUILD = '''# Tor (Tor Project, BSD-3) pour la fenêtre Tor de PouleyPwolu.
 FINAL_TARGET = "dist/bin"
 FINAL_TARGET_FILES.tor += ["LICENSE-tor.txt", "tor.exe"]
+'''
+# Serveur MCP à côté de pouleypwolu.exe (le dossier browser\ impose sinon dist/bin/browser).
+MCP_MOZBUILD = '''# Serveur MCP facultatif de PouleyPwolu (docs/mcp.md).
+FINAL_TARGET = "dist/bin"
+FINAL_TARGET_FILES += ["pouleypwolu-mcp.mjs"]
 '''
 PACKAGE_ANCHOR = '@BINPATH@/browser/VisualElements/PrivateBrowsing_70.png\n'
 PACKAGE_TOR = '; PouleyPwolu : Tor pour la fenêtre Tor\n@BINPATH@/tor/tor.exe\n@BINPATH@/tor/LICENSE-tor.txt\n'
@@ -72,7 +76,10 @@ def install_addon(src):
     if (dest / 'extension').exists():
         shutil.rmtree(dest / 'extension')
     shutil.copytree(ENGINE / 'extension', dest / 'extension', ignore=shutil.ignore_patterns('*.md', '.DS_Store'))
-    shutil.copyfile(ENGINE / 'pouleypwolu-mcp.mjs', dest / 'pouleypwolu-mcp.mjs')
+    (dest / 'mcp').mkdir(parents=True, exist_ok=True)
+    (dest / 'pouleypwolu-mcp.mjs').unlink(missing_ok=True)
+    shutil.copyfile(ENGINE / 'pouleypwolu-mcp.mjs', dest / 'mcp' / 'pouleypwolu-mcp.mjs')
+    (dest / 'mcp' / 'moz.build').write_text(MCP_MOZBUILD, encoding='utf-8', newline='\n')
     manifest = src / 'browser' / 'installer' / 'package-manifest.in'
     packages = manifest.read_text(encoding='utf-8')
     if '@BINPATH@/pouleypwolu-mcp.mjs' not in packages:
