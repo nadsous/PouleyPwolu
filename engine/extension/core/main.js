@@ -1,3 +1,4 @@
+import { nestFor } from '../lib/nids.js';
 // Cœur de PouleyPwolu (moteur Gecko ; les noms « chrome » viennent de l'édition Chromium) : la logique de src/main/main.js (version Electron),
 // avec les onglets Chromium à la place des vues Electron.
 //
@@ -387,7 +388,7 @@ function navigate(tabId, input) {
 
 function moveTab({ id, poulaillerId, pinned, index, favorite, groupId }) {
   const f = findTab(id);
-  if (!f) return;
+  if (!f || (favorite && f.poulailler && store.state.favorites.length >= 12)) return;
   f.list.splice(f.index, 1);
   if (f.poulailler && f.poulailler.activeTab === id) f.poulailler.activeTab = null;
   let target;
@@ -691,6 +692,7 @@ function snapshot() {
   const cur = currentTabId && findTab(currentTabId);
   return {
     state: store.state,
+    nests: S().nests ? Object.fromEntries(store.state.favorites.map(f => [f.id, nestFor(f.url)])) : {},
     runtime: rt,
     currentTabId,
     focusSite: cur && S().focusEnabled !== false ? focus.distractingSite(cur.rec.url, S().focusSites) : null,

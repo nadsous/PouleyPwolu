@@ -1228,6 +1228,33 @@ this.pouleyPrivate = class extends ExtensionAPI {
           }
         },
 
+        // Un seul échange local à la demande. Aucune commande ne vient de la page web.
+        async spotifySession(action) {
+          if (extension.id !== ADDON_ID || Services.appinfo.OS !== "WINNT" ||
+              Services.prefs.getBoolPref("pouleypwolu.mcp", false) ||
+              !["state", "toggle", "next", "prev"].includes(action)) return "";
+          const win = anyWindow();
+          const source = await win.fetch(extension.baseURI.resolve("data/system-media.ps1"));
+          if (!source.ok) return "";
+          const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+          const proc = await Subprocess.call({
+            command: PathUtils.join(Services.dirsvc.get("SysD", Ci.nsIFile).path, "WindowsPowerShell", "v1.0", "powershell.exe"),
+            arguments: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "& {\n" + await source.text() + "\n} spotify-only"],
+            stderr: "pipe",
+          });
+          const timer = win.setTimeout(() => proc.kill(), 6500);
+          try {
+            await proc.stdin.write(action + "\nquit\n");
+            await proc.stdin.close();
+            let output = "", chunk;
+            while ((chunk = await proc.stdout.readString())) output += chunk;
+            return output.trim();
+          } finally {
+            win.clearTimeout(timer);
+            await proc.kill();
+          }
+        },
+
         async isMcpSession() {
           return Services.prefs.getBoolPref("pouleypwolu.mcp", false);
         },

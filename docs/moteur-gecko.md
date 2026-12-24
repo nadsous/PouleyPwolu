@@ -60,11 +60,30 @@ Pour les tests de veille, de dossiers et de routines, lance
 teste également la détection et un POST sur le serveur local en demandant les
 métadonnées d’un modèle, sans le charger.
 
+## Nids des favoris
+
+Glisse un onglet dans les favoris de la barre latérale gauche ou droite. Clique sur son icône pour ouvrir le site ou sur la flèche pour déplier son **Nid**. Un seul Nid reste ouvert. Utilise la flèche circulaire pour actualiser, Échap pour fermer. Pour réorganiser les favoris, déplace l’icône ou le titre du Nid.
+
+| Favori | Contenu du Nid |
+| --- | --- |
+| Gmail | Expéditeur, objet et indicateur de lecture des 5 ou 10 premières lignes de la boîte de réception affichée. Dans **Paramètres → Barre des onglets → Messages Gmail**, choisis la taille de la liste. Une ligne sans identifiant de conversation ramène à la boîte de réception. |
+| Claude, ChatGPT, Gemini | Conversation en cours puis premiers liens de discussion présents dans la navigation du site, dans son propre ordre. |
+| Spotify, YouTube, YouTube Music, SoundCloud | Commandes de lecture selon le lecteur du site. Spotify peut aussi utiliser la session Spotify de Windows à la demande. Ce réglage se trouve dans **Sons et alertes**. La disponibilité du contenu dépend du service et des DRM. |
+| GitHub, GitLab.com | Raccourcis vers le dépôt du favori, ses issues et ses demandes de fusion. |
+| Google Docs, Sheets et Slides, Notion, Figma | Titres des onglets du même site dans le poulailler actif et dans les favoris. |
+
+Les Nids ne créent aucune page cachée. Ils utilisent les onglets existants, sans envoyer les aperçus à une IA ni les ajouter à l’historique. Le connecteur MCP ne peut pas les consulter. Les aperçus de messagerie et de discussions sont lus à la demande dans la page déjà chargée et disparaissent à la fermeture du Nid. Leur disponibilité dépend de la structure du site et de la session ouverte. Un clic pour ouvrir un contenu ou lancer la lecture peut contacter le site concerné. Désactive **Nids des favoris** dans **Barre des onglets** pour retirer les flèches. L’aperçu au survol est un réglage distinct.
+
 ## Erreurs réseau et jeu
 
-Une erreur DNS, une perte de réseau, un délai dépassé ou une connexion refusée peut afficher **La dernière traversée** dans une fenêtre normale. Le jeu reste immobile avant le lancement. **Détails** révèle la page de diagnostic de Gecko. **Réessayer** recharge la page. Les avertissements de certificat, les réponses HTTP comme une erreur 404, les fenêtres privées et les sessions MCP conservent leur traitement d’origine.
+Une erreur DNS, une perte de réseau, un délai dépassé ou une connexion refusée peut afficher **Les jeux du poulailler** dans une fenêtre normale. Le jeu reste immobile avant le lancement. **Détails** révèle la page de diagnostic de Gecko. **Réessayer** recharge la page. Les avertissements de certificat, les réponses HTTP comme une erreur 404, les fenêtres privées et les sessions MCP conservent leur traitement d’origine.
 
-Pour jouer sans attendre une panne, ouvre **Nouvel onglet → Jouer → Sur la glace**. Utilise les flèches ou ZQSD pour glisser, Espace pour sauter et P pour mettre la partie en pause. L’œuf absorbe une attaque. Le cristal ralentit les renards pendant quatre secondes. Le record est local.
+Pour jouer sans attendre une panne, ouvre **Nouvel onglet → Jouer**. Le jeu proposé suit la saison. Les quatre restent disponibles toute l’année. Les flèches déplacent Pouley et P met la partie en pause. Les records sont locaux.
+
+- **Glissade** propose un seul renard à la fois durant les 25 premières secondes. Espace fait sauter, même avec une pression légèrement avant l’atterrissage. L’œuf protège, le cristal ralentit les renards, la plume allonge les sauts et le maïs fait faire demi-tour aux renards.
+- **Au nid** donne 45 secondes pour ramener les poussins au centre du pré.
+- **Moisson** donne 45 secondes pour attraper le maïs dans le panier en évitant les cailloux.
+- **La cavale** reprend la poursuite à travers dix décors. Espace déclenche un sprint.
 
 ## Organisation
 

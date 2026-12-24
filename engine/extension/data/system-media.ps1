@@ -16,6 +16,11 @@ $ownId = $args[0]
 $lastArtKey = ''
 
 function Pick-Session {
+  if ($ownId -eq 'spotify-only') {
+    return @($mgr.GetSessions()) | Where-Object {
+      $_.SourceAppUserModelId -match '^(Spotify(\.exe)?|SpotifyAB\.SpotifyMusic_[\w!]+)$'
+    } | Select-Object -First 1
+  }
   $sessions = @($mgr.GetSessions()) | Where-Object { $_.SourceAppUserModelId -and $_.SourceAppUserModelId -notmatch [regex]::Escape($ownId) -and $_.SourceAppUserModelId -notmatch 'electron|pouley' }
   $spotify = $sessions | Where-Object { $_.SourceAppUserModelId -match 'spotify' } | Select-Object -First 1
   if ($spotify) { return $spotify }
@@ -47,11 +52,12 @@ while ($true) {
     'next' { Await ($s.TrySkipNextAsync()) ([bool]) | Out-Null }
     'prev' { Await ($s.TrySkipPreviousAsync()) ([bool]) | Out-Null }
   }
+  if ($ownId -eq 'spotify-only' -and $cmd -ne 'state') { Start-Sleep -Milliseconds 200 }
   $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
   $tl = $s.GetTimelineProperties()
   $key = "$($p.Title)|$($p.Artist)"
   $art = $null
-  if ($key -ne $lastArtKey) { $art = Read-Art $p; $lastArtKey = $key }
+  if ($ownId -ne 'spotify-only' -and $key -ne $lastArtKey) { $art = Read-Art $p; $lastArtKey = $key }
   [pscustomobject]@{
     app = $s.SourceAppUserModelId
     title = $p.Title

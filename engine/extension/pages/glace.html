@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>La dernière traversée</title>
+  <title>Les jeux du poulailler</title>
   <link rel="stylesheet" href="pages.css">
   <link rel="stylesheet" href="glace.css">
 </head>
@@ -16,24 +16,34 @@
       <button class="btn" id="details">Détails</button>
       <button class="btn primary" id="retry">Réessayer</button>
     </header>
-    <section aria-label="La dernière traversée">
+    <nav id="games" aria-label="Jeux du poulailler">
+      <button data-game="winter" aria-pressed="true">Glissade <small>Hiver</small></button>
+      <button data-game="spring" aria-pressed="false">Au nid <small>Printemps</small></button>
+      <button data-game="summer" aria-pressed="false">Moisson <small>Été</small></button>
+      <button data-game="classic" aria-pressed="false">La cavale <small>10 décors</small></button>
+    </nav>
+    <div id="classic" hidden></div>
+    <div id="rink">
+    <section aria-label="Terrain de jeu">
       <canvas tabindex="0" width="960" height="432" aria-label="Patinoire. Flèches pour glisser, espace pour sauter, P pour mettre en pause."></canvas>
-      <div class="score"><b id="score">0 m</b><span id="best"></span></div>
+      <div class="score"><b id="score">0 m</b><span id="level"></span><span id="best"></span></div>
       <span id="bonus"></span>
     </section>
     <div class="story">
       <div aria-live="polite">
         <h2 id="chapter">La dernière traversée</h2>
-        <p id="story">Minuit. Le lac a gelé. Les renards ont déjà mangé les autres. Il ne reste que Pouley.</p>
+        <p id="story">Un renard arrive par la gauche. Saute avec Espace ou écarte-toi de sa piste.</p>
       </div>
       <button class="btn primary" id="play">Jouer</button>
     </div>
     <footer>
-      <span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> Glisser</span>
-      <span><kbd>Espace</kbd> Sauter</span><span><kbd>P</kbd> Pause</span>
-      <span><i></i> Œuf protecteur</span><span><i class="ice"></i> Cristal de lenteur</span>
-      <a id="back" href="jeu.html">Retour au poulailler</a>
+      <span id="move"></span><span id="action"></span><span><kbd>P</kbd> Pause</span>
+      <details id="powers"><summary>Les 4 bonus</summary>
+        <p>Œuf · absorbe une attaque. Cristal · ralentit les renards pendant 4 s.</p>
+        <p>Plume · allonge tes sauts pendant 7 s. Maïs · fait demi-tour aux renards.</p>
+      </details>
     </footer>
+    </div>
   </main>
   <script src="../lib/sprites.js"></script>
   <script type="module" src="glace.js"></script>

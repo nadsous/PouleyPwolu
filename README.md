@@ -41,11 +41,12 @@ Le partage crée une copie locale en clair accessible aux programmes de ton comp
 - **Organiser** les onglets par espace de travail, appelé « poulailler ». Imbrique des groupes et affiche jusqu’à trois pages côte à côte. **Ctrl+H** ouvre l’historique, **Ctrl+B** les marque-pages Firefox.
 - **Réduire les interruptions** avec le bouclier silencieux. Le compteur reste accessible dans la barre. Règle les exceptions dans *Sons et alertes*.
 - **Choisir la veille** dans *Performances*. Le mode équilibré attend une heure d’inactivité en temps normal et ne met en veille qu’un onglet à la fois. [Détails et limites](docs/moteur-gecko.md#veille-et-discrétion).
-- **Jouer hors ligne** sur le lac gelé. Les détails réseau et le bouton de nouvelle tentative restent accessibles. Avec une connexion, ouvre *Nouvel onglet → Jouer → Sur la glace*.
+- **Ouvrir un [Nid](docs/moteur-gecko.md#nids-des-favoris)** avec la flèche d’un favori dans la barre latérale. Consulte les objets des messages Gmail, pilote la musique, retrouve une discussion ou passe d’un document à l’autre.
+- **Jouer hors ligne** depuis une erreur réseau ou *Nouvel onglet → Jouer*. Choisis entre la glissade sur le lac, le sauvetage de poussins, la moisson et la cavale. Les détails réseau et le bouton de nouvelle tentative restent accessibles.
 
 | Modes de veille | La dernière traversée |
 | --- | --- |
-| ![Paramètres de veille et mémoire libre](docs/captures/gecko-legerete.png) | ![La patinoire et les deux renards sur une erreur DNS](docs/captures/gecko-glace.png) |
+| ![Paramètres de veille et mémoire libre](docs/captures/gecko-legerete.png) | ![Glissade sur une erreur DNS avec un Nid Gmail de démonstration et des messages fictifs](docs/captures/gecko-glace.png) |
 
 ## PouleyPwolu, Ardia et Aside
 

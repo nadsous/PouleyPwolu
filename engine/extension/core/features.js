@@ -1,3 +1,5 @@
+import { nestFor, readNest } from '../lib/nids.js';
+import { parseRepo } from './repo.js';
 // Fonctions de la barre qui demandent le moteur (chrome.pouleyPrivate) ou des API de
 // Chromium : fenêtres et panneaux des extensions (bouton Claude), onglet flottant,
 // écran partagé, mini-lecteur de musique, mémoire des onglets.
@@ -207,7 +209,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Mini-lecteur : le morceau de l'onglet qui joue (ou jouait) de la musique.
 
-function mediaRead() {
+function mediaRead(origin) {
+  if (origin && location.origin !== origin) return null;
   const ms = navigator.mediaSession;
   const m = ms && ms.metadata;
   const els = [...document.querySelectorAll('video, audio')];
@@ -219,7 +222,8 @@ function mediaRead() {
 }
 
 // Boutons du lecteur de chaque site, avec repli sur l'élément audio/vidéo.
-function mediaAction(a) {
+function mediaAction(a, origin) {
+  if (origin && location.origin !== origin) return;
   const click = (...sels) => { for (const s of sels) { const b = document.querySelector(s); if (b) { b.click(); return true; } } return false; };
   const els = [...document.querySelectorAll('video, audio')];
   const el = els.find((e) => !e.paused) || els.find((e) => e.currentTime > 0) || els[0];
@@ -293,7 +297,7 @@ async function refreshMedia() {
   try { await ready; await pollMedia(); } catch {}
   finally {
     polling = false;
-    if (S()?.mediaPlayer && (mediaTab || S().mediaSystem)) {
+    if (S()?.mediaPlayer && (mediaTab || (S().mediaSystem && P?.systemMedia))) {
       mediaTimer = setTimeout(refreshMedia, mediaTab ? 2000 : 12000);
     }
   }
@@ -384,6 +388,60 @@ Object.assign(commands, {
   'split.menu': () => {
     if (!snapshotExtra.split) return;
     popupMenu([{ label: 'Quitter le côte à côte', click: () => endSplit() }]);
+  },
+  // Réponse limitée au port demandeur. Aucun enregistrement ni diffusion des titres.
+  'nest.read': async ({ id, key, action, desktop, explicit } = {}) => {
+    if (!P?.isMcpSession || await P.isMcpSession()) return null;
+    const f = findTab(id);
+    if (!S().nests || !f || f.poulailler) return null;
+    const nest = nestFor(f.rec.url);
+    if (!nest) return null;
+    if (nest.type === 'work') {
+      const tabs = [f.rec, ...activePoulailler().tabs, ...store.state.favorites.filter(t => t.id !== id)];
+      return { items: tabs.filter(t => nestFor(t.url)?.origin === nest.origin)
+        .map(t => ({ title: t.title || nest.name, subtitle: t.id === id ? 'Favori' : 'Onglet ouvert', tab: t.id })) };
+    }
+    if (nest.type === 'repo') {
+      const repo = parseRepo(f.rec.url);
+      const base = repo?.base || nest.origin;
+      if (nest.name === 'GitLab') {
+        if (!repo) return { hint: 'Ouvre un projet GitLab dans ce favori.' };
+        return { items: [['Fichiers', ''], ['Issues', '/-/issues'], ['Merge requests', '/-/merge_requests'], ['Pipelines', '/-/pipelines']]
+          .map(([title, path]) => ({ title, subtitle: repo.path, url: base + path })) };
+      }
+      const links = repo ? [['Fichiers', ''], ['Issues', '/issues'], ['Pull requests', '/pulls'], ['Versions', '/releases']] :
+        [['Mes dépôts', '/dashboard'], ['Mes issues', '/issues'], ['Pull requests', '/pulls'], ['Notifications', '/notifications']];
+      return { items: links.map(([title, path]) => ({ title, subtitle: repo?.path, url: base + path })) };
+    }
+    const tabId = chromeIdOf(id);
+    const live = tabId && !runtime.get(id)?.asleep;
+    const script = async (func, args, world = 'ISOLATED') => {
+      if (!live) return null;
+      const tab = await chrome.tabs.get(tabId);
+      if (!S().nests || findTab(id)?.poulailler !== null || chromeIdOf(id) !== tabId || tab.incognito || tab.discarded || nestFor(tab.url)?.origin !== nest.origin) return null;
+      return (await chrome.scripting.executeScript({ target: { tabId }, world, func, args }))[0]?.result;
+    };
+    if (nest.type === 'media') {
+      if (!S().mediaPlayer) return { hint: 'Active le mini-lecteur dans Sons et alertes.' };
+      if (action && !['toggle','prev','next'].includes(action)) return null;
+      if (!desktop) {
+        if (action) await script(mediaAction, [action,nest.origin], 'MAIN');
+        if (action) await new Promise(resolve => setTimeout(resolve,240));
+        const m = await script(mediaRead, [nest.origin], 'MAIN').catch(() => null);
+        if (m?.hasMedia) return { player: { title: String(m.title || f.rec.title).slice(0,100),
+          artist: String(m.artist || '').slice(0,80), state: m.state === 'playing' ? 'playing' : 'paused' } };
+      }
+      if (nest.name === 'Spotify' && S().mediaSystem && ((!action && !explicit) || desktop)) {
+        const player = readSys(await P.spotifySession(action || 'state').catch(() => ''));
+        if (player) return { player, desktop: true };
+        if (desktop) return { hint: 'Aucune lecture Spotify détectée sur Windows. Actualise pour revenir au favori.' };
+      }
+      return { hint: nest.name === 'Spotify' ? 'Lance un titre dans Spotify sur Windows ou dans le favori, puis actualise.' : 'Lance une lecture dans ce favori, puis actualise.' };
+    }
+    if (!live) return { hint: 'Ce favori est en veille. Ouvre-le pour consulter son contenu.' };
+    const result = await script(readNest, [nest.origin, nest.type, S().nestMailCount === '10' ? 10 : 5, key || null]);
+    if (result?.opened) activateTab(id);
+    return result;
   },
   'media.cmd': async (action) => {
     if (lastMediaJson && JSON.parse(lastMediaJson)?.source === 'system') {

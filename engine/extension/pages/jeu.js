@@ -372,6 +372,7 @@
       powers: [], nextPower: 6, fx: { plume: 0, tender: 0, shield: 0 },
     };
     running = true; paused = false;
+    scheduleFrame();
     document.getElementById('start').classList.add('hidden');
     document.getElementById('over').classList.add('hidden');
   }
@@ -462,7 +463,7 @@
       if (s.t > 1) float(W / 2, 80, T.manga ? 'GRRR ! Un autre renard !' : 'Un autre renard arrive !', '#ef3e36');
     }
     s.scare = Math.max(0, s.scare - dt);
-    const foxSpeed = Math.min(185, 110 + s.t * 1.2) * (s.fx.tender > 0 ? 0.5 : 1);
+    const foxSpeed = Math.min(175, 72 + s.t * 1.35) * (s.fx.tender > 0 ? 0.5 : 1);
     const lead = Math.min(0.6, 0.25 + s.t / 300);
     for (const f of s.foxes) {
       f.speed = foxSpeed;
@@ -680,21 +681,27 @@
     document.getElementById('over').classList.remove('hidden');
   }
 
+  let frame = 0;
+  function scheduleFrame() {
+    if (!frame && !document.hidden) frame = requestAnimationFrame(loop);
+  }
   function loop(ts) {
+    frame = 0;
     const dt = Math.min(0.05, (ts - last) / 1000 || 0);
     last = ts;
     if (running && !paused) update(dt);
-    if (!paused) stepFall(dt);
+    if (running && !paused && !reduced.matches) stepFall(dt);
     draw();
-    requestAnimationFrame(loop);
+    if (running && !paused) scheduleFrame();
   }
 
   addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target.closest('select,button,a') && !running)) return;
     const k = e.key.toLowerCase();
     if (k === 'enter' || (k === ' ' && !running)) {
       if (!running) { newGame(); e.preventDefault(); return; }
     }
-    if (k === 'p' || k === 'escape') { if (running) paused = !paused; return; }
+    if (k === 'p' || k === 'escape') { if (running && !e.repeat) { paused = !paused; scheduleFrame(); } return; }
     if (k === ' ' && running && !paused && state.hen.cooldown <= 0) {
       state.hen.sprint = 0.6; state.hen.cooldown = 3;
       if (T.manga) float(state.hen.x, state.hen.y - 40, 'ZOOM !', '#ffffff');
@@ -737,5 +744,14 @@
   addEventListener('resize', resize);
   applyTheme();
   resize();
-  requestAnimationFrame(loop);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  document.getElementById('more').hidden = parent !== window;
+  addEventListener('resize', scheduleFrame);
+  picker.addEventListener('change', scheduleFrame);
+  document.getElementById('theme-toggle').addEventListener('click', scheduleFrame);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && running) { paused = true; keys.clear(); }
+    else scheduleFrame();
+  });
+  scheduleFrame();
 })();

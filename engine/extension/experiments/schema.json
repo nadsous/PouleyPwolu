@@ -36,6 +36,7 @@
       ] },
       { "name": "getAccessLog", "type": "function", "async": true, "parameters": [] },
       { "name": "canRest", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }] },
+      { "name": "spotifySession", "type": "function", "async": true, "parameters": [{ "name": "action", "type": "string" }] },
       { "name": "isMcpSession", "type": "function", "async": true, "parameters": [] },
       {
         "name": "init",

@@ -1,5 +1,6 @@
+import { nestFor, readNest } from '../engine/extension/lib/nids.js';
 import test from 'node:test';
-import { start, tick } from '../engine/extension/lib/glace.js';
+import { start, tick, field, gather } from '../engine/extension/lib/glace.js';
 import assert from 'node:assert/strict';
 import { pressure, idleMinutes, candidates } from '../engine/extension/core/memory.js';
 import { parentChoices, pruneGroups } from '../engine/extension/core/folders.js';
@@ -101,6 +102,124 @@ test('Les renards arrivent alternativement des deux côtés et accélèrent', ()
   };
   const a = spawn(3);
   const b = spawn(30);
-  assert.ok(a.x < 0 && b.x > 0 && a.speed < b.speed && b.dir !== a.dir);
-  assert.ok(s.next - s.t < 1);
+  assert.ok(a.x > 0 && b.x < 0 && a.speed < b.speed && b.dir !== a.dir);
+  assert.equal(s.next - s.t, 5);
+});
+
+test('Glissade laisse le temps de sauter et accepte une pression anticipée', () => {
+  const s = start();
+  s.z = 95;
+  const step = jump => tick(s, { x: 0, z: 0, jump }, 1/120, () => .5);
+  step(true);
+  for (let i=1; i<123; i++) step(false);
+  assert.ok(s.y > 0 && s.vy < 0);
+  step(true);
+  for (let i=0; i<18; i++) step(false);
+  assert.ok(s.y > 0 && s.vy > 0);
+  while (s.t < 24.99) {
+    // Changer de piste à chaque nouvelle traversée.
+    s.z = s.wave % 2 ? 95 : -95;
+    step(false);
+    assert.ok(s.foxes.length <= 1);
+    assert.equal(s.caught, null);
+  }
+  assert.equal(s.level, 1);
+  while (s.t < 25.1) step(false);
+  assert.equal(s.level, 2);
+  assert.equal(s.wave, 3);
+  assert.equal(s.foxes.length, 1);
+  const directions = s.foxes.map(f => f.dir);
+  s.prizes = ['feather', 'corn'].map(kind => ({kind, x: s.x, z: s.z}));
+  step(false);
+  assert.equal(s.feather, 7);
+  assert.deepEqual(s.foxes.map(f => f.dir), directions.map(d => -d));
+  step(true);
+  assert.ok(s.vy > 400);
+});
+
+test('Au nid récompense un retour, Moisson distingue maïs et cailloux', () => {
+  const spring = field('spring');
+  const step = g => gather(g, { x: 0, z: 0 }, 1/60, () => .5);
+  Object.assign(spring, spring.items[0]);
+  step(spring);
+  assert.equal(spring.carrying, true);
+  assert.equal(spring.score, 0);
+  Object.assign(spring, { x: 480, y: 192 });
+  step(spring);
+  assert.equal(spring.carrying, false);
+  assert.equal(spring.items.length, 3);
+  assert.equal(spring.score, 1);
+  const summer = field('summer');
+  for (const [stone, score] of [[false, 1], [true, 0], [true, 0]]) {
+    summer.items = [{ x: summer.x, y: summer.y - 30, stone }];
+    step(summer);
+    assert.equal(summer.score, score);
+    assert.deepEqual(summer.items, []);
+  }
+});
+
+test('Les Nids reconnaissent uniquement les origines HTTPS prévues', () => {
+  for (const url of ['http://mail.google.com/', 'https://mail.google.com.other.test/',
+    'https://claude.ai:3000/', 'https://github.com@other.test/', 'https://a@github.com/', 'file:///github.com']) {
+    assert.equal(nestFor(url), null);
+  }
+  for (const [type, hosts] of Object.entries({
+    media: ['music.youtube.com','www.youtube.com','soundcloud.com','open.spotify.com'],
+    chat: ['claude.ai','chatgpt.com','gemini.google.com'],
+    work: ['www.notion.so','www.figma.com','docs.google.com'],
+    repo: ['github.com','gitlab.com'], mail: ['mail.google.com'],
+  })) {
+    for (const host of hosts) assert.equal(nestFor('https://' + host + '/').type, type);
+  }
+});
+
+function nestPage(t, url, rows) {
+  const w = {};
+  w.top = w;
+  Object.assign(globalThis, { location: new URL(url), document: { title: 'Fil ouvert', querySelectorAll: () => rows }, window: w });
+  t.after(() => { delete globalThis.location; delete globalThis.window; delete globalThis.document; });
+  return location.origin;
+}
+
+test('Nid Gmail limité aux lignes visibles, sans corps, avec nouvelle vérification au clic', t => {
+  let clicked;
+  const rows = Array.from({length: 12}, (_, i) => ({
+    getClientRects: () => i ? [1] : [],
+    classList: { contains: cls => cls === 'zE' && i === 1 },
+    textContent: 'Contenu privé',
+    querySelector: sel => sel === '.bog'
+      ? { textContent: 'Sujet ' + i, getAttribute: () => String(i), click: () => { clicked = i; } }
+      : { textContent: 'Expéditeur ' + i },
+  }));
+  const origin = nestPage(t, 'https://mail.google.com/mail/u/0/#inbox', rows);
+  const { items } = readNest(origin, 'mail', 5);
+  assert.equal(items.length, 5);
+  assert.equal(items[0].unread, true);
+  assert.equal(items[0].subtitle, 'Sujet 1');
+  assert.equal(readNest(origin, 'mail', 10).items.length, 10);
+  assert.ok(!JSON.stringify(items).includes('Contenu privé'));
+  assert.equal(readNest(origin, 'mail', 5, items[1].key).opened, true);
+  assert.equal(clicked, 2);
+  rows.splice(1,1);
+  assert.ok(readNest(origin, 'mail', 5, items[0].key).hint);
+  assert.equal(clicked, 2);
+  location.hash = '#sent';
+  assert.ok(readNest(origin, 'mail', 5).hint);
+  assert.equal(readNest('https://claude.ai', 'mail', 5), null);
+});
+
+test('Le Nid des discussions garde le fil ouvert et écarte doublons et liens externes', t => {
+  const rows = ['https://claude.ai/chat/a', 'https://claude.ai/chat/b', 'https://other.test/chat/c',
+    'https://claude.ai/settings', 'https://claude.ai/chat/b'].map(url => Object.assign(new URL(url), { textContent: 'Discussion' }));
+  const origin = nestPage(t, 'https://claude.ai/chat/a', rows);
+  const { items } = readNest(origin, 'chat', 5);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].current, true);
+  assert.equal(items[1].key, '/chat/b');
+  let opened;
+  location.assign = url => { opened = url; };
+  readNest(origin, 'chat', 5, '/chat/b');
+  assert.equal(opened, origin + '/chat/b');
+  window.top = {};
+  assert.equal(readNest(origin, 'chat', 5), null);
 });
