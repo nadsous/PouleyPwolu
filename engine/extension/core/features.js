@@ -305,7 +305,7 @@ async function refreshMedia() {
 ready.then(refreshMedia);
 chrome.tabs.onUpdated.addListener((id, change) => {
   if (change.audible !== undefined) refreshMedia();
-});
+}, { properties: ['audible'] });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mémoire de chaque onglet (chrome.processes, autorisée pour l'extension intégrée).

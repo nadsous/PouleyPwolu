@@ -30,6 +30,7 @@
         </div>
       </div>
     </form>
+    <section class="links" id="links" aria-label="Mes liens"></section>
     <nav aria-label="Accès rapides">
       <a href="projets.html"><span data-icon="ia"></span>Projets IA</a>
       <a href="historique.html"><span data-icon="historique"></span>Historique</a>
@@ -37,12 +38,25 @@
       <a href="glace.html" title="Les jeux du poulailler"><span data-icon="jeu"></span>Jouer</a>
     </nav>
   </main>
+  <dialog id="link-dialog" aria-labelledby="link-title">
+    <form method="dialog" id="link-form">
+      <h2 id="link-title">Ajouter un lien</h2>
+      <label>Adresse<input name="url" id="link-url" required placeholder="exemple.fr" autocomplete="off" spellcheck="false"></label>
+      <label>Nom<input name="name" id="link-name" placeholder="Facultatif" autocomplete="off" maxlength="40"></label>
+      <p class="link-error" id="link-error" role="alert"></p>
+      <div class="link-buttons">
+        <button type="button" class="btn" id="link-cancel">Annuler</button>
+        <button type="submit" class="btn primary" id="link-save">Ajouter</button>
+      </div>
+    </form>
+  </dialog>
   <footer><span data-icon="bouclier"></span><span id="protection"></span></footer>
   <script src="../lib/sprites.js"></script>
   <script src="../lib/icons.js"></script>
   <script src="../lib/brand-logos.js"></script>
   <script src="../lib/config.js"></script>
   <script src="newtab.js"></script>
+  <script src="newtab-liens.js"></script>
   <script src="../lib/keys.js"></script>
   <script src="../content/raccourcis.js"></script>
 </body>

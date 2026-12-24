@@ -71,6 +71,7 @@ export class Store {
   constructor() {
     this.state = null;
     this.timer = null;
+    this.firstDirty = null;
   }
 
   async load() {
@@ -92,13 +93,19 @@ export class Store {
     return state;
   }
 
+  // Écriture groupée : 600 ms après le dernier changement, et au plus tard 3 s après le
+  // premier. Pendant que dix fenêtres chargent leurs pages, les titres changent sans
+  // cesse : l'état complet n'est plus réécrit à chaque titre.
   save() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), 400);
+    this.firstDirty ??= Date.now();
+    const wait = Math.max(0, Math.min(600, this.firstDirty + 3000 - Date.now()));
+    this.timer = setTimeout(() => this.flush(), wait);
   }
 
   flush() {
     clearTimeout(this.timer);
+    this.firstDirty = null;
     return chrome.storage.local.set({ state: this.state }).catch((err) => console.error('[état] écriture impossible', err));
   }
 }

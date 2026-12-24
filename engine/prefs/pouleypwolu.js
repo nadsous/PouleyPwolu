@@ -128,3 +128,8 @@ pref("browser.places.speculativeConnect.enabled", false);
 // ── Mémoire ─────────────────────────────────────────────────────────────────
 // Les onglets inutilisés sont déchargés quand la mémoire manque.
 pref("browser.tabs.unloadOnLowMemory", true);
+
+// ── Plusieurs fenêtres ──────────────────────────────────────────────────────
+// La session (toutes les fenêtres et leurs onglets) est réécrite toutes les 30 s
+// au lieu de 15 : avec dix fenêtres, ce fichier devient lourd à sérialiser.
+pref("browser.sessionstore.interval", 30000);

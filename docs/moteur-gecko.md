@@ -14,7 +14,7 @@ Téléchargements dans la fenêtre courante. Ctrl+B bascule les marque-pages Fir
 Les panneaux de Firefox et des extensions s’ouvrent à côté des onglets PouleyPwolu.
 Ctrl+S masque la barre latérale sans fermer le panneau.
 
-Ctrl+T et le bouton + ouvrent la page de recherche. Ctrl+K conserve la palette.
+Ctrl+T et le bouton + ouvrent la page de recherche. Sous la recherche, **Ajouter un lien** crée une tuile vers un site (douze au plus). Survole une tuile pour la modifier ou la retirer, glisse-la pour la déplacer. L’icône vient d’un onglet ou d’un favori du même site. Sinon, une initiale s’affiche : aucun service d’icônes n’est contacté. Ctrl+K conserve la palette.
 Ctrl+E ouvre ou ferme l’assistant sélectionné dans les réglages. Maj+Entrée pose
 une question à l’IA sélectionnée dans le nouvel onglet. Si un moteur IA est le
 moteur principal, Ctrl+Entrée utilise le moteur classique de secours.
@@ -72,7 +72,20 @@ Glisse un onglet dans les favoris de la barre latérale gauche ou droite. Clique
 | GitHub, GitLab.com | Raccourcis vers le dépôt du favori, ses issues et ses demandes de fusion. |
 | Google Docs, Sheets et Slides, Notion, Figma | Titres des onglets du même site dans le poulailler actif et dans les favoris. |
 
-Les Nids ne créent aucune page cachée. Ils utilisent les onglets existants, sans envoyer les aperçus à une IA ni les ajouter à l’historique. Le connecteur MCP ne peut pas les consulter. Les aperçus de messagerie et de discussions sont lus à la demande dans la page déjà chargée et disparaissent à la fermeture du Nid. Leur disponibilité dépend de la structure du site et de la session ouverte. Un clic pour ouvrir un contenu ou lancer la lecture peut contacter le site concerné. Désactive **Nids des favoris** dans **Barre des onglets** pour retirer les flèches. L’aperçu au survol est un réglage distinct.
+Le Nid s’ouvre sous son favori, avec l’icône du site et le nombre de messages non lus. Gmail affiche une pastille par expéditeur et un point bleu sur les messages non lus. Les discussions marquent la conversation **En cours**. Spotify et YouTube affichent la pochette et un égaliseur pendant la lecture. Les Nids ne créent aucune page cachée. Ils utilisent les onglets existants, sans envoyer les aperçus à une IA ni les ajouter à l’historique. Le connecteur MCP ne peut pas les consulter. Les aperçus de messagerie et de discussions sont lus à la demande dans la page déjà chargée et disparaissent à la fermeture du Nid. Leur disponibilité dépend de la structure du site et de la session ouverte. Un clic pour ouvrir un contenu ou lancer la lecture peut contacter le site concerné. Désactive **Nids des favoris** dans **Barre des onglets** pour retirer les flèches. L’aperçu au survol est un réglage distinct.
+
+## Plusieurs fenêtres
+
+Depuis la 0.3.5, l’état n’est sérialisé qu’une fois pour toutes les barres. Il n’est pas renvoyé s’il n’a pas changé. Une barre ne se redessine qu’une fois par image, et pas du tout tant que sa fenêtre est recouverte ou réduite. Elle se met à jour dès que la fenêtre réapparaît. Firefox ne réveille plus l’extension pour les changements d’onglet qu’elle n’utilise pas. Les écritures de l’état sont regroupées : au plus une toutes les 3 secondes pendant un chargement. La session de Firefox est enregistrée toutes les 30 secondes au lieu de 15.
+
+Mesure sans fenêtre visible avec `python -B scripts/bench-fenetres.py` (moteur 162.0.2, dix fenêtres, 28 onglets, 400 changements de titre, moyenne de deux passages). Sans fenêtre visible, aucune barre n’est recouverte : le gain réel est plus grand.
+
+| | 0.3.4 | 0.3.5 |
+| --- | --- | --- |
+| Dessins des barres | 1 525 | 335 |
+| Temps de dessin cumulé | 3,4 s | 0,74 s |
+| Retard moyen de l’arrière-plan | 24,8 ms | 5,4 ms |
+| Durée de la série | 13,1 s | 5,4 s |
 
 ## Erreurs réseau et jeu
 
@@ -97,7 +110,7 @@ Pour jouer sans attendre une panne, ouvre **Nouvel onglet → Jouer**. Le jeu pr
 | `engine/installateur/` | Fenêtre d'installation PouleyPwolu |
 | `scripts/make-iconoir.js` | Copie les icônes Iconoir (MIT) dans `lib/icons.js` |
 
-La compilation se fait hors du dépôt, dans `C:\pwff` (sources de Firefox 160.0.1 dans
+La compilation se fait hors du dépôt, dans `C:\pwff` (sources de Firefox 162.0.2 dans
 `C:\pwff\src`, ou le dossier de la variable `POULEY_WORK`). Il faut environ 40 Go libres.
 
 ## Préparer la machine (une fois)

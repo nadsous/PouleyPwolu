@@ -276,6 +276,8 @@ async function removeChromeTab(chromeId) {
 function updateRec(tabId, patch) {
   const f = findTab(tabId);
   if (!f) return;
+  // Gecko répète souvent le même titre ou la même icône pendant le chargement.
+  if (Object.keys(patch).every((k) => f.rec[k] === patch[k])) return;
   Object.assign(f.rec, patch);
   if (!f.rec.ephemeral) store.save();
   scheduleBroadcast();
@@ -671,12 +673,24 @@ export function sendBar(channel, payload) {
   return false;
 }
 
+// L'état part en texte JSON, sérialisé une seule fois pour toutes les barres : avec dix
+// fenêtres, Firefox clonait sinon dix fois l'état complet à chaque événement d'onglet.
+// Un état identique au précédent n'est pas renvoyé (titres et icônes répétés au chargement).
+// Plus il y a de barres, plus les envois sont espacés (30 ms seule, 120 ms au plus).
+let lastSent = '';
 function scheduleBroadcast() {
   if (broadcastTimer) return;
+  const delay = Math.min(120, 30 + Math.max(0, ports.size - 1) * 10);
   broadcastTimer = setTimeout(() => {
     broadcastTimer = null;
-    sendUi('state', snapshot());
-  }, 30);
+    if (!ports.size) return;
+    const json = JSON.stringify(snapshot());
+    if (json === lastSent) return;
+    lastSent = json;
+    for (const port of ports) {
+      try { port.postMessage({ type: 'event', channel: 'state', json }); } catch {}
+    }
+  }, delay);
 }
 
 
@@ -1170,7 +1184,9 @@ chrome.tabs.onUpdated.addListener(async (chromeId, change, tab) => {
   if (Object.keys(patch).length) updateRec(recId, patch);
   if (change.url) autoGroupTab(recId);
   scheduleBroadcast();
-});
+// Firefox ne réveille l'extension que pour ces changements (pas « isArticle »,
+// « attention »… qui arrivent à chaque page de chaque fenêtre).
+}, { properties: ['status', 'url', 'title', 'favIconUrl', 'audible', 'discarded', 'mutedInfo'] });
 
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;

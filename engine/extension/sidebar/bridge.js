@@ -24,8 +24,13 @@
         if (msg.error) console.warn('[PouleyPwolu]', msg.error);
         p.resolve(msg.result);
       } else if (msg.type === 'event' && !BAR_ONLY.has(msg.channel)) {
-        for (const fn of listeners.get(msg.channel) || []) {
-          try { fn(msg.payload); } catch (err) { console.error('[PouleyPwolu]', msg.channel, err); }
+        const fns = listeners.get(msg.channel);
+        if (!fns || !fns.size) return;
+        // L'état arrive en JSON (core/main.js) : lu seulement si quelqu'un l'écoute.
+        let payload = msg.payload;
+        if (msg.json !== undefined) { try { payload = JSON.parse(msg.json); } catch { return; } }
+        for (const fn of fns) {
+          try { fn(payload); } catch (err) { console.error('[PouleyPwolu]', msg.channel, err); }
         }
       }
     });

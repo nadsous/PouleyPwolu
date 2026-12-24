@@ -108,6 +108,6 @@ function updateBadge(tabId) {
 }
 chrome.tabs.onUpdated.addListener((id, change) => {
   if (change.status === 'complete' || change.title !== undefined) updateBadge(id);
-});
+}, { properties: ['status', 'title'] });
 chrome.tabs.onActivated.addListener(({ tabId }) => updateBadge(tabId));
 ready.then(() => pollBadges());

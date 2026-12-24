@@ -1956,45 +1956,127 @@ body.page-mode.theme-light .nads-ide { --o: #956400; --o-on: white; }
   .set-page .set-badge { max-width: 100%; overflow-wrap: anywhere; }
 }
 
-/* Nids — le favori se déplace par son icône, le chevron déplie un seul aperçu. */
+/* Nids — le favori se déplace par son icône, le chevron déplie un seul aperçu.
+   Le Nid sort de son favori : une pointe le relie à l'icône (--nest-x, posé par
+   app.js), et l'animation d'ouverture part de ce point. */
 body.is-dragging .fav-grid:empty { min-height: 44px; border: 1px dashed var(--line-2); border-radius: 12px; }
 .nest-slot { position: relative; min-width: 0; }
 .nest-slot .fav { width: 100%; padding-inline: 0 14px; }
 .nest-slot .fav .fav-zz { left: 3px; bottom: 3px; }
 .nest-slot .fav .fav-badge { left: 1px; right: auto; top: 0; }
+.nest-slot:has(.nest-trigger[aria-expanded=true]) .fav { background: var(--elev); border-color: color-mix(in srgb, var(--space) 55%, var(--line-2)); }
 .nest-trigger { position: absolute; inset: 3px 1px 3px auto; width: 21px; color: var(--muted); border-radius: 8px; }
 .nest-trigger, #nest button { display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .nest-trigger[aria-expanded=true] { color: var(--bright); background: var(--elev-2); }
 .nest-trigger[aria-expanded=true] .icw { transform: rotate(180deg); }
 .nest-trigger .icw, #nest .icw, .nest-controls span { display: flex; }
 .nest-trigger svg.ic { width: 13px; height: 13px; }
-#nest { min-height: 0; max-height: min(35vh, 282px); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain;
-  border-radius: 13px; border: 1px solid var(--line-2); background: var(--panel); padding: 4px; }
-.nest-head { position: sticky; top: -4px; background: var(--panel); z-index: 1; display: flex; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 3px; margin-bottom: 3px; }
-#nest button { color: var(--text); min-width: 28px; min-height: 28px; border-radius: 8px; }
-#nest .nest-head button:first-child { flex: 1; display: block; text-align: left; font-weight: 600; font-size: 13px; color: var(--bright); padding-inline: 7px; }
+
+#nest {
+  --nest-x: 50%;
+  --nest-top: color-mix(in srgb, var(--elev) 62%, var(--panel));
+  position: relative; margin-top: 3px; display: flex; flex-direction: column; min-height: 0; max-height: min(42vh, 340px);
+  border-radius: 14px; border: 1px solid var(--line-2);
+  background: linear-gradient(180deg, var(--nest-top), var(--panel) 58px);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 28px -14px rgba(0, 0, 0, 0.6);
+  transform-origin: var(--nest-x) 0;
+}
+.theme-light #nest { box-shadow: 0 12px 26px -16px rgba(10, 10, 20, 0.28); }
+#nest::before {
+  content: ''; position: absolute; top: -6px; left: calc(var(--nest-x) - 5.5px); width: 10px; height: 10px;
+  transform: rotate(45deg); border-top-left-radius: 3px; background: var(--nest-top);
+  border-left: 1px solid var(--line-2); border-top: 1px solid var(--line-2);
+}
+#nest.no-caret::before { display: none; }
+#nest button { color: var(--text); min-width: 28px; min-height: 28px; border-radius: 9px; }
 #nest button[aria-disabled=true] { opacity: .5; }
 #nest svg { width: 15px; height: 15px; }
-#nest p { margin: 8px; font-size: 12px; line-height: 1.45; color: var(--text); }
-#nest .nest-row, .nest-song { display: block; width: 100%; text-align: left; padding: 6px 8px; }
-#nest strong, #nest small, #nest .nest-head button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#nest strong, #nest small { display: block; font-size: 12px; font-weight: 500; line-height: 1.45; }
-#nest small { color: var(--muted); font-weight: 400; }
-#nest .unread strong, #nest .nest-song strong { color: var(--bright); font-weight: 650; }
-#nest .unread strong span { color: var(--blue-2); font-size: 10px; }
-#nest .nest-source { font-size: 11px; margin: auto; padding: 0 8px; }
-.nest-controls { display: flex; justify-content: center; gap: 12px; margin-bottom: 5px; }
+
+.nest-head { position: relative; display: flex; align-items: center; gap: 2px; padding: 5px 5px 5px 4px; border-bottom: 1px solid var(--line); }
+#nest .nest-title { flex: 1; min-width: 0; justify-content: flex-start; gap: 9px; padding: 3px 6px; text-align: left; }
+.nest-title .nest-fi { width: 22px; height: 22px; flex: none; border-radius: 6px; font-size: 11px; }
+.nest-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.nest-name strong { font-size: 13px; font-weight: 600; color: var(--bright); }
+.nest-name small { font-size: 11px; color: var(--muted); }
+.nest-name strong, .nest-name small, .nest-text strong, .nest-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nest-count {
+  margin-left: auto; flex: none; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px;
+  background: var(--blue); color: #fff; font: 600 10.5px/18px 'Onest', sans-serif; text-align: center; font-variant-numeric: tabular-nums;
+}
+
+.nest-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px; }
+#nest .nest-row { width: 100%; justify-content: flex-start; gap: 10px; padding: 6px 8px 6px 6px; text-align: left; }
+.nest-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.nest-text strong { font-size: 12.5px; font-weight: 500; color: var(--text); }
+.nest-text small { font-size: 11.5px; color: var(--muted); }
+.nest-row.unread .nest-text strong, .nest-row.current .nest-text strong { color: var(--bright); font-weight: 600; }
+.nest-row.unread .nest-text small { color: var(--text); }
+.nest-avatar, .nest-lead { width: 28px; height: 28px; flex: none; display: grid; place-items: center; }
+.nest-avatar {
+  border-radius: 50%; font: 600 12px/1 'Onest', sans-serif;
+  color: hsl(var(--h) 75% 84%); background: hsl(var(--h) 32% 25%);
+}
+.theme-light .nest-avatar { color: hsl(var(--h) 50% 30%); background: hsl(var(--h) 65% 90%); }
+.nest-lead { border-radius: 8px; color: var(--muted); background: var(--elev); }
+#nest .nest-lead svg { width: 14px; height: 14px; }
+.nest-row.current .nest-lead { color: var(--space); background: color-mix(in srgb, var(--space) 16%, var(--elev)); }
+.nest-dot { width: 7px; height: 7px; flex: none; margin-right: 2px; border-radius: 50%; background: var(--blue-2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue-2) 20%, transparent); }
+.nest-pill { flex: none; padding: 3px 7px; border-radius: 99px; font: 600 10px/1.2 'Onest', sans-serif; color: #141414; background: var(--space); }
+
+.nest-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 14px 12px; text-align: center; }
+.nest-empty-ic { display: block; width: 30px; height: 30px; opacity: .9; }
+#nest .nest-empty-ic svg { display: block; width: 100%; height: 100%; }
+#nest .nest-empty p { margin: 0; max-width: 28ch; font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+.nest-sk-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; }
+.nest-sk-lead { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--elev-2); }
+.nest-skeleton.media .nest-sk-lead { width: 44px; height: 44px; border-radius: 10px; }
+.nest-sk-lines { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.nest-sk-lines i { display: block; width: 58%; height: 8px; border-radius: 4px; background: var(--elev-2); }
+.nest-sk-lines i + i { width: 84%; opacity: .6; }
+
+.nest-song { display: flex; align-items: center; gap: 11px; padding: 8px 8px 2px; }
+.nest-art {
+  position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 10px;
+  color: var(--bright); background: linear-gradient(135deg, color-mix(in srgb, var(--space) 34%, var(--elev)), var(--elev));
+}
+#nest .nest-art svg { width: 20px; height: 20px; }
+.nest-art img { width: 100%; height: 100%; object-fit: cover; }
+.nest-eq { position: absolute; right: 3px; bottom: 3px; display: flex; align-items: flex-end; gap: 2px; height: 12px; padding: 2px 3px; border-radius: 4px; background: rgba(0, 0, 0, .55); opacity: 0; }
+.nest-art.playing .nest-eq { opacity: 1; }
+.nest-eq i { width: 2px; height: 100%; border-radius: 1px; background: var(--yellow); transform-origin: 50% 100%; transform: scaleY(.45); }
+.nest-song .nest-text strong { font-size: 13px; font-weight: 600; color: var(--bright); }
+.nest-controls { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 6px 0 8px; }
 #nest .nest-controls button { width: 32px; height: 32px; border-radius: 50%; }
-#nest .nest-controls [data-control=toggle] { color: #141414; background: var(--yellow); }
+#nest .nest-controls [data-control=toggle] { width: 38px; height: 38px; color: #141414; background: var(--yellow); box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--yellow) 80%, transparent); }
 #nest .nest-controls svg { width: 18px; height: 18px; }
+#nest .nest-source { margin: 0 auto 8px; min-height: 24px; padding: 0 10px; font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 99px; }
+
 #nest button:focus-visible, .nest-trigger:focus-visible { outline: 2px solid var(--blue-2); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
   #nest button:hover, .nest-trigger:hover { color: var(--bright); background: var(--elev-2); }
+  #nest .nest-row:hover { background: var(--elev); }
+  #nest .nest-controls [data-control=toggle]:hover { color: #141414; background: var(--yellow); filter: brightness(1.06); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #nest:not(.hidden) { animation: nest-open 160ms var(--ease-out); }
-  .nest-trigger .icw, #nest button { transition: transform 140ms var(--ease-out); }
+  #nest:not(.hidden) { animation: nest-open 200ms var(--ease-out); }
+  .nest-body.enter .nest-row { animation: nest-row 220ms var(--ease-out) both; animation-delay: calc(var(--i) * 28ms + 30ms); }
+  .nest-trigger .icw { transition: transform 200ms var(--ease-out); }
+  #nest button { transition: transform 140ms var(--ease-out), background-color 120ms ease; }
   #nest button:active { transform: scale(.97); }
+  #nest .nest-controls [data-control=toggle]:active { transform: scale(.93); }
+  #nest.busy .nest-refresh svg { animation: spin 0.7s linear infinite; }
+  .nest-sk-row { animation: nest-pulse 900ms ease-in-out infinite alternate; animation-delay: calc(var(--i) * 120ms); }
+  .nest-art.playing .nest-eq i { animation: nest-eq 800ms ease-in-out infinite alternate; }
+  .nest-art.playing .nest-eq i:nth-child(2) { animation-duration: 620ms; animation-delay: -200ms; }
+  .nest-art.playing .nest-eq i:nth-child(3) { animation-duration: 940ms; animation-delay: -420ms; }
 }
-@keyframes nest-open { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  #nest:not(.hidden) { animation: nest-fade 150ms ease; }
+}
+@keyframes nest-open { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes nest-fade { from { opacity: 0; } }
+@keyframes nest-row { from { opacity: 0; transform: translateY(4px); } }
+@keyframes nest-pulse { from { opacity: .45; } to { opacity: 1; } }
+@keyframes nest-eq { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
 @container side (max-width: 205px) { .fav-grid { grid-template-columns: repeat(3, 1fr); } }

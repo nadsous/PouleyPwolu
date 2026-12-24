@@ -113,6 +113,14 @@
   }
 
   // ───────────────────────────────────────────── rendu
+  // N'écrit le HTML que s'il a changé : chaque barre redessine à chaque état reçu,
+  // et réanalyser les mêmes icônes SVG dans dix fenêtres coûtait cher.
+  function setHtml(el, html) {
+    if (el._html === html) return;
+    el._html = html;
+    el.innerHTML = html;
+  }
+
   function render() {
     if (!snap) return;
     const s = S();
@@ -129,7 +137,7 @@
     if (!resizing) document.documentElement.style.setProperty('--side-w', sideWidth() + 'px');
     const hideBtn = $('#btn-hide-sidebar');
     const docked = !sidebarHidden();
-    hideBtn.innerHTML = I.svg(docked ? 'barre-masquer' : s.sidebarPosition === 'right' ? 'barre-droite' : 'barre-gauche');
+    setHtml(hideBtn, I.svg(docked ? 'barre-masquer' : s.sidebarPosition === 'right' ? 'barre-droite' : 'barre-gauche'));
     hideBtn.title = docked ? 'Masquer la barre (Ctrl+S) — elle s’ouvre au survol du bord' : 'Garder la barre ouverte (Ctrl+S)';
     if (peekState.open && snap.currentTabId !== peekState.tab) closePeek();
     document.documentElement.className = s.theme === 'light' ? 'theme-light' : 'theme-nads';
@@ -144,9 +152,9 @@
     const rt = cur ? rtOf(cur.rec.id) : {};
     $('#btn-back').disabled = !rt.canGoBack;
     $('#btn-forward').disabled = !rt.canGoForward;
-    $('#btn-reload').innerHTML = rt.loading
+    setHtml($('#btn-reload'), rt.loading
       ? `<svg viewBox="0 0 24 24">${I.raw('x')}</svg>`
-      : `<svg viewBox="0 0 24 24">${I.raw('rafraichir')}</svg>`;
+      : `<svg viewBox="0 0 24 24">${I.raw('rafraichir')}</svg>`);
     $('#btn-reload').title = rt.loading ? 'Arrêter' : 'Recharger (Ctrl+R)';
 
     // Adresse
@@ -221,7 +229,7 @@
 
     // Poulailler actif
     const pIcon = $('#poulailler-icon');
-    pIcon.innerHTML = I.svg(p.icon);
+    setHtml(pIcon, I.svg(p.icon));
     pIcon.style.setProperty('--c', p.color);
     $('#poulailler-name').textContent = p.name;
     $('#poulailler-lock').classList.toggle('hidden', !p.isolated);
@@ -240,7 +248,7 @@
 
     // Écran vide
     $('#empty').classList.toggle('hidden', !!snap.currentTabId);
-    $('#float-ill').innerHTML = I.svg('superposition');
+    setHtml($('#float-ill'), I.svg('superposition'));
     $('#empty-title').textContent = `${p.name} — poulailler vide`;
 
     // Panneau IA
@@ -255,8 +263,8 @@
         sw.dataset.k = key;
         sw.replaceChildren(h('span', { class: 'ext-panel-title' }, panelExt && panelExt.icon ? h('img', { src: panelExt.icon, alt: '' }) : icon('extension'), panelExt ? panelExt.name : 'Extension'));
       }
-    } else {
-      sw.dataset.k = '';
+    } else if (sw.dataset.k !== 'ai:' + s.ai) {
+      sw.dataset.k = 'ai:' + s.ai;
       sw.replaceChildren(...Object.entries(AI_PROVIDERS).map(([k, v]) =>
         h('button', { class: s.ai === k ? 'on' : '', title: `${v.label} (${v.by})`, onclick: () => api.cmd('settings.set', { ai: k }) }, logo(k), v.label)));
     }
@@ -433,6 +441,7 @@
     trigger?.setAttribute('aria-expanded', 'false');
     nest = null;
     nestPanel.classList.add('hidden');
+    nestPanel.classList.remove('busy');
     nestPanel.replaceChildren();
     if (focus) trigger?.focus();
     renderMedia();
@@ -443,31 +452,61 @@
     return h('button', { title: label, 'aria-label': label, onclick }, child);
   }
 
+  // Ce que montre chaque Nid, sous le nom du site.
+  const NEST_KINDS = { mail: 'Boîte de réception', chat: 'Discussions', media: 'Lecture', repo: 'Dépôt', work: 'Onglets du site' };
+  const NEST_ICONS = { chat: 'ia', repo: 'depot', work: 'page', media: 'musique' };
+  const REPO_ICONS = { Fichiers: 'code', Issues: 'message', 'Mes issues': 'message', 'Pull requests': 'depot', 'Merge requests': 'depot',
+    Versions: 'oeuf', Pipelines: 'rafraichir', 'Mes dépôts': 'travail', Notifications: 'son' };
+  // Teinte stable par expéditeur : la même personne garde la même pastille.
+  const hueOf = (text) => { let n = 0; for (const c of String(text)) n = (n * 31 + c.codePointAt(0)) >>> 0; return n % 360; };
+  const initialOf = (text) => (String(text).match(/[\p{L}\p{N}]/u)?.[0] || '•').toUpperCase();
+
+  function nestSkeleton(type) {
+    const rows = type === 'media' ? 1 : 3;
+    return h('div', { class: 'nest-skeleton' + (type === 'media' ? ' media' : ''), 'aria-hidden': 'true' },
+      Array.from({ length: rows }, (_, i) => h('div', { class: 'nest-sk-row', style: { '--i': i } },
+        h('span', { class: 'nest-sk-lead' }), h('span', { class: 'nest-sk-lines' }, h('i'), h('i')))));
+  }
+
+  function nestEmpty(text) {
+    return h('div', { class: 'nest-empty' }, h('span', { class: 'nest-empty-ic', html: pouleSvg() }), h('p', {}, text));
+  }
+
   function toggleNest(rec, info, event) {
     const same = nest?.id === rec.id;
     closeNest();
     if (same) return;
     const body = h('div', { class: 'nest-body', 'aria-live': 'polite' });
     const refresh = nestButton('Actualiser', icon('rafraichir'), () => loadNest({ desktop: !!nest?.desktop }));
-    const open = nestButton('Ouvrir le favori', info.name, () => {
-      closeNest();
-      api.cmd('tab.activate', rec.id);
-    });
+    refresh.classList.add('nest-refresh');
+    const badge = h('span', { class: 'nest-count hidden' });
+    const open = h('button', {
+      class: 'nest-title', 'aria-label': 'Ouvrir ' + info.name, title: 'Ouvrir le favori ou glisser pour le déplacer',
+      onclick: () => { closeNest(); api.cmd('tab.activate', rec.id); },
+    }, favicon(rec, 'nest-fi'), h('span', { class: 'nest-name' }, h('strong', {}, info.name), h('small', {}, NEST_KINDS[info.type] || 'Aperçu')), badge);
+    const kind = open.querySelector('small');
     open.draggable = true;
-    open.title = 'Ouvrir le favori ou glisser pour le déplacer';
     wireDrag(open, rec.id);
-    nest = { id: rec.id, url: rec.url, body, refresh, info, awake: rtOf(rec.id).awake, space: activeP().id, count: S().nestMailCount, enabled: S().mediaPlayer, system: S().mediaSystem };
+    nest = { id: rec.id, url: rec.url, body, refresh, badge, kind, info, awake: rtOf(rec.id).awake, space: activeP().id, count: S().nestMailCount, enabled: S().mediaPlayer, system: S().mediaSystem };
     event.currentTarget.setAttribute('aria-expanded', 'true');
+    nestPanel.dataset.type = info.type;
     nestPanel.replaceChildren(h('div', { class: 'nest-head' }, open, refresh,
-      nestButton('Fermer le Nid', icon('x'), () => closeNest(true))), body);
+      nestButton('Fermer le Nid (Échap)', icon('x'), () => closeNest(true))), body);
     nestPanel.classList.remove('hidden');
+    // Le Nid sort de son favori : la pointe et l'origine de l'animation suivent l'icône.
+    // Pas de pointe pour un favori d'une rangée du haut : elle désignerait son voisin du dessous.
+    const slot = event.currentTarget.closest('.nest-slot')?.getBoundingClientRect();
+    const box = nestPanel.getBoundingClientRect();
+    if (slot && box.width) nestPanel.style.setProperty('--nest-x', Math.round(Math.max(18, Math.min(box.width - 18, slot.left + slot.width / 2 - box.left))) + 'px');
+    const lastRow = Math.max(...[...$('#favorites').children].map(el => el.getBoundingClientRect().top));
+    nestPanel.classList.toggle('no-caret', !slot || slot.top < lastRow - 1);
     if (!event.detail) open.focus();
     loadNest();
   }
 
   function nestPlayer(panel, player) {
     const playing = player.state === 'playing';
-    const signature = JSON.stringify([player.title, player.artist, playing, panel.desktop]);
+    const signature = JSON.stringify([player.title, player.artist, player.art, playing, panel.desktop]);
     if (signature === panel.signature) return;
     panel.signature = signature;
     const control = (key, label, content) => {
@@ -476,18 +515,43 @@
       return button;
     };
     const focus = document.activeElement?.dataset.control;
-    panel.body.replaceChildren(h('div', { class: 'nest-song' }, h('strong', {}, player.title || panel.info.name),
-      h('small', {}, [player.artist, panel.desktop ? 'Windows' : 'Onglet'].filter(Boolean).join(' · '))),
+    const art = h('span', { class: 'nest-art' + (playing ? ' playing' : '') },
+      player.art ? h('img', { src: player.art, alt: '', referrerpolicy: 'no-referrer' }) : icon('musique'),
+      h('span', { class: 'nest-eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
+    panel.body.replaceChildren(h('div', { class: 'nest-song' }, art,
+      h('span', { class: 'nest-text' }, h('strong', {}, player.title || panel.info.name),
+        h('small', {}, [player.artist, panel.desktop ? 'Spotify Windows' : 'Dans l’onglet'].filter(Boolean).join(' · ')))),
       h('div', { class: 'nest-controls' }, control('prev', 'Précédent', icon('piste-prec')),
         control('toggle', playing ? 'Pause' : 'Lecture', h('span', { html: playing ? PAUSE_SVG : PLAY_SVG })),
         control('next', 'Suivant', icon('piste-suiv'))));
     if (panel.info.name === 'Spotify' && S().mediaSystem) {
       const switcher = nestButton(panel.desktop ? 'Utiliser le lecteur web' : 'Utiliser Spotify Windows',
-        panel.desktop ? 'Lecteur web' : 'Spotify Windows', () => loadNest({ desktop: !panel.desktop, explicit: true }));
+        panel.desktop ? 'Passer au lecteur web' : 'Passer à Spotify Windows', () => loadNest({ desktop: !panel.desktop, explicit: true }));
       switcher.className = 'nest-source';
       panel.body.append(switcher);
     }
     if (focus) panel.body.querySelector('[data-control="' + focus + '"]')?.focus();
+  }
+
+  function nestRow(panel, item, i) {
+    const type = panel.info.type;
+    const lead = type === 'mail'
+      ? h('span', { class: 'nest-avatar', style: { '--h': hueOf(item.title) } }, initialOf(item.title))
+      : h('span', { class: 'nest-lead' }, icon((type === 'repo' && REPO_ICONS[item.title]) || NEST_ICONS[type] || 'page'));
+    const mark = item.unread ? h('span', { class: 'nest-dot', 'aria-label': 'Non lu' })
+      : item.current ? h('span', { class: 'nest-pill' }, 'En cours') : null;
+    return h('button', {
+      class: 'nest-row' + (item.unread ? ' unread' : '') + (item.current ? ' current' : ''),
+      style: { '--i': i },
+      title: [item.title, item.subtitle].filter(Boolean).join(' · '),
+      onclick: () => {
+        if (item.key) return loadNest({ key: item.key });
+        closeNest();
+        if (item.url) api.cmd('tab.new', { url: item.url });
+        else api.cmd('tab.activate', item.tab || panel.id);
+      },
+    }, lead, h('span', { class: 'nest-text' }, h('strong', {}, item.title),
+      item.subtitle && !item.current && !panel.sharedSubtitle && h('small', {}, item.subtitle)), mark);
   }
 
   async function loadNest(options = {}) {
@@ -497,11 +561,13 @@
     panel.busy = true;
     panel.awake = rtOf(id).awake;
     refresh.setAttribute('aria-disabled', 'true');
-    if (!body.childElementCount) body.replaceChildren(h('p', {}, 'Lecture en cours…'));
+    nestPanel.classList.add('busy');
+    if (!body.childElementCount) body.replaceChildren(nestSkeleton(panel.info.type));
     let result;
     try { result = await api.cmd('nest.read', { id, ...options }); } catch {}
     if (panel !== nest) return;
     panel.busy = false;
+    nestPanel.classList.remove('busy');
     refresh.removeAttribute('aria-disabled');
     if (result?.opened) return closeNest();
     panel.desktop = !!result?.desktop;
@@ -509,21 +575,24 @@
     renderMedia();
     if (panel.player) { nestPlayer(panel, result.player); scheduleLayout(); return; }
     panel.signature = null;
+    const unread = (result?.items || []).filter(item => item.unread).length;
+    panel.badge.textContent = unread ? String(unread) : '';
+    panel.badge.title = unread ? unread + (unread > 1 ? ' messages non lus' : ' message non lu') : '';
+    panel.badge.classList.toggle('hidden', !unread);
     if (!result?.items?.length) {
-      body.replaceChildren(h('p', {}, result?.hint || 'Aperçu indisponible. Clique sur le nom pour ouvrir le favori.'));
+      body.replaceChildren(nestEmpty(result?.hint || 'Aperçu indisponible. Clique sur le nom pour ouvrir le favori.'));
+      scheduleLayout();
       return;
     }
-    body.replaceChildren(...result.items.map(item => h('button', {
-      class: 'nest-row' + (item.unread ? ' unread' : ''),
-      title: [item.title, item.subtitle].filter(Boolean).join(' · '),
-      onclick: () => {
-        if (item.key) return loadNest({ key: item.key });
-        closeNest();
-        if (item.url) api.cmd('tab.new', { url: item.url });
-        else api.cmd('tab.activate', item.tab || id);
-      },
-    }, h('strong', {}, item.unread && h('span', { 'aria-label': 'Non lu' }, '● '), item.title),
-    item.subtitle && h('small', {}, item.subtitle))));
+    // Les lignes n'arrivent en cascade qu'à l'ouverture, pas à chaque actualisation.
+    // Même sous-titre partout (chemin du dépôt) : il monte une fois dans l'en-tête.
+    const subs = new Set(result.items.map(item => item.subtitle || ''));
+    panel.sharedSubtitle = result.items.length > 1 && subs.size === 1 && [...subs][0] ? [...subs][0] : '';
+    panel.kind.textContent = panel.sharedSubtitle || NEST_KINDS[panel.info.type] || 'Aperçu';
+    const first = !panel.shown;
+    panel.shown = true;
+    body.classList.toggle('enter', first);
+    body.replaceChildren(...result.items.map((item, i) => nestRow(panel, item, i)));
     body.scrollTop = 0;
     scheduleLayout();
   }
@@ -561,15 +630,19 @@
     }));
   }
 
+  let spacesSig = '';
   function renderSpaces() {
     const wrap = $('#poulaillers');
+    const sig = JSON.stringify([snap.state.activePoulailler, snap.state.poulaillers.map((p) => [p.id, p.name, p.color, p.icon])]);
+    if (sig === spacesSig) return;
+    spacesSig = sig;
     wrap.replaceChildren(...snap.state.poulaillers.map((p, i) => {
       const el = h('button', {
         class: 'space-dot' + (p.id === snap.state.activePoulailler ? ' active' : ''),
         style: { '--dot': p.color },
         title: `${p.name} (Ctrl+${i + 1})`,
         onclick: () => api.cmd('poulailler.switch', p.id),
-        ondblclick: () => openPoulaillerEditor(p),
+        ondblclick: () => openPoulaillerEditor(snap.state.poulaillers.find((x) => x.id === p.id) || p),
         oncontextmenu: (e) => { e.preventDefault(); api.cmd('poulailler.menu', p.id); },
       }, icon(p.icon));
       el.addEventListener('dragover', (e) => { if (dragging) { e.preventDefault(); el.classList.add('drop-target'); } });
@@ -3058,6 +3131,12 @@
   };
 
   // ───────────────────────────────────────────── démarrage
-  api.on('state', (s) => { snap = s; render(); renderExtBar(); renderStoreBanner(); });
+  // Un seul dessin par image, et aucun tant que la fenêtre est cachée ou réduite :
+  // Firefox suspend requestAnimationFrame dans une fenêtre recouverte. Avec dix
+  // fenêtres, seules les barres visibles travaillent ; les autres se mettent à jour
+  // dès qu'elles réapparaissent.
+  let paintFrame = 0;
+  const paint = () => { paintFrame = 0; render(); renderExtBar(); renderStoreBanner(); };
+  api.on('state', (s) => { snap = s; if (!paintFrame) paintFrame = requestAnimationFrame(paint); });
   api.getState().then((s) => { snap = s; render(); renderExtBar(); renderStoreBanner(); });
 })();

@@ -168,7 +168,7 @@ non fiable.
 
 ```powershell
 node --test scripts/test-mcp.mjs
-$env:POULEY_MCP = 'C:\pwff\src\firefox-160.0.1\obj-pouleypwolu\dist\bin\pouleypwolu-mcp.mjs'
+$env:POULEY_MCP = 'C:\pwff\src\firefox-162.0.2\obj-pouleypwolu\dist\bin\pouleypwolu-mcp.mjs'
 node --test scripts/test-mcp.mjs
 ```
 

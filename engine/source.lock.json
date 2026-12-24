@@ -1,23 +1,23 @@
 {
-  "firefox": "160.0.1",
-  "url": "https://archive.mozilla.org/pub/firefox/releases/160.0.1/source/firefox-160.0.1.source.tar.xz",
-  "sha256": "7b9d95ddf24f7bbf5d0d05698bc02a66dac1eca438f80e093c5c76af7648b06d",
+  "firefox": "162.0.2",
+  "url": "https://archive.mozilla.org/pub/firefox/releases/162.0.2/source/firefox-162.0.2.source.tar.xz",
+  "sha256": "179f6e2001555ac363f766f7cd1d846799e134b45f27edf870491ad776fd33e9",
   "langues": {
-    "url": "https://archive.mozilla.org/pub/firefox/releases/160.0.1/win64/xpi/{code}.xpi",
+    "url": "https://archive.mozilla.org/pub/firefox/releases/162.0.2/win64/xpi/{code}.xpi",
     "sha256": {
-      "fr": "55b229b1718c8d29aad8051faafc68de882d4ff401a65624d9da47aae6608099",
-      "es-ES": "9c93d3b67ac28c0552a5cbaaa068533c36d9ae902a5e8f5098f88b18335f92c0",
-      "de": "337d51527b933645023ca104b1ca3335a79f0c59a0c7a1166ca60a5d35bbe9ff",
-      "it": "d098610fa6a453c6643ba07f44899e313d258bd127b8d570533d4bc4300d6bbc",
-      "pt-BR": "3d4331be8e2317553ef5a158d1798ad698ca0a4d03082d7226d4f1c843b60b54",
-      "nl": "97213437ea0a06ec21e48c7d0a9e3de0d54d5744d25bc8ea99217cf1984ebc3b",
-      "ar": "3cf833e9bd4abcaa775702ab2dcd7c66e9ee451d98e1cac91cc3622c4263784b"
+      "fr": "1cc9a969a852ce557c1c0c147a7bf22784fb33a432f1218c0837567cf023e097",
+      "es-ES": "74242b4b9fffe769ff9bcbc74fced28f13904f8ce5fe46e18e8e2202a1e506af",
+      "de": "0576ef4d5c1141fd16082706395e7ae7affdab6ab7e19d37261a6d2ae37bc80c",
+      "it": "c47d3ef7f3b0c92ae261670b3a1e5ce6deb22053125a3cb30aeb46133c211ecb",
+      "pt-BR": "104dc5231ddf3f912a3c4394eb6d10e09096fcedef962d2a85f3199418f20897",
+      "nl": "8b326773fd433c619ce48476c595423680b14229d07a511098f4864c33a2ae91",
+      "ar": "1971fd40bea6dbc447cf39dcf8e087827988308e8b2ddc4a24e987d3c6d04c4a"
     }
   },
   "tor": {
-    "version": "16.0.1",
-    "url": "https://archive.torproject.org/tor-package-archive/torbrowser/16.0.1/tor-expert-bundle-windows-x86_64-16.0.1.tar.gz",
-    "sha256": "9eed3c3ff1fe43df034ce360196c9ec95472560d77ff55614d0cd5120edea27b"
+    "version": "16.0.4",
+    "url": "https://archive.torproject.org/tor-package-archive/torbrowser/16.0.4/tor-expert-bundle-windows-x86_64-16.0.4.tar.gz",
+    "sha256": "a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9"
   },
   "work": "C:\\pwff"
 }
