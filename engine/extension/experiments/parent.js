@@ -23,7 +23,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const SHEET_URL = "chrome://browser/content/pouleypwolu.css";
 
 const ADDON_ID = "pouleypwolu@nads.site";
-const SIDEBAR_ID = ExtensionCommon.makeWidgetId(ADDON_ID) + "-sidebar-action";
 const BROWSER_WINDOW = "navigator:browser";
 
 let sheetLoaded = false;
@@ -82,7 +81,97 @@ function prepareWindow(win) {
     return;
   }
   win.document.documentElement.setAttribute("pouley-bar", "true");
-  installPeek(win);
+  installNavigation(win);
+  if (Services.prefs.getBoolPref("pouleypwolu.mcp", false)) installAgentControls(win);
+  const options = win.arguments?.[1];
+  if (Services.prefs.getBoolPref("pouleypwolu.compactLinks", false) &&
+      options instanceof Ci.nsIPropertyBag2 && options.hasKey("fromExternal") &&
+      options.getPropertyAsBool("fromExternal") && browserWindows().some(w => w !== win)) {
+    if (win.windowState === win.STATE_MAXIMIZED) win.restore();
+    const screen = win.screen;
+    const w = Math.min(880, screen.availWidth);
+    const h = Math.min(700, screen.availHeight);
+    win.resizeTo(w, h);
+    win.moveTo(screen.availLeft + (screen.availWidth - w) / 2, screen.availTop + (screen.availHeight - h) / 2);
+  }
+}
+
+// Le journal commun ne reçoit ni saisie, ni titre, ni adresse complète.
+const auditDir = () => PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "Acces");
+async function auditLogin(action) {
+  const dir = auditDir();
+  await IOUtils.makeDirectory(dir, { createAncestors: true });
+  const time = new Date().toISOString();
+  const file = PathUtils.join(dir, "gecko-" + time.slice(0, 7) + ".jsonl");
+  await IOUtils.writeUTF8(file, JSON.stringify({ time, action, result: "observé" }) + "\n", { mode: "appendOrCreate" });
+}
+
+function installAgentControls(win) {
+  const doc = win.document;
+  if (doc.getElementById("pouley-agent")) return;
+  const strip = doc.createXULElement("hbox");
+  strip.id = "pouley-agent";
+  const label = doc.createElementNS(HTML_NS, "strong");
+  const button = doc.createElementNS(HTML_NS, "button");
+  const stop = doc.createElementNS(HTML_NS, "button");
+  const marker = PathUtils.join(PathUtils.profileDir, "mcp-paused");
+  const render = paused => {
+    label.textContent = paused ? "Agent en pause · Tu peux te connecter" : "Session IA · Accès MCP actif";
+    button.textContent = paused ? "Reprendre" : "Mettre en pause";
+    strip.toggleAttribute("paused", paused);
+  };
+  const refresh = async () => render(await IOUtils.exists(marker));
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      if (await IOUtils.exists(marker)) await IOUtils.remove(marker);
+      else await IOUtils.writeUTF8(marker, "pause");
+      for (const w of browserWindows()) w.document.getElementById("pouley-agent")?.refresh();
+    } finally { button.disabled = false; }
+  };
+  strip.refresh = refresh;
+  stop.textContent = "Arrêter la session";
+  stop.onclick = () => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+  strip.append(label, button, stop);
+  if (Services.prefs.getBoolPref("pouleypwolu.interact", false)) {
+    const request = PathUtils.join(PathUtils.profileDir, "mcp-request");
+    const response = PathUtils.join(PathUtils.profileDir, "mcp-decision");
+    let lastId;
+    const prompt = doc.createXULElement("hbox");
+    prompt.id = "pouley-consent";
+    prompt.hidden = true;
+    const description = doc.createElementNS(HTML_NS, "strong");
+    const allow = doc.createElementNS(HTML_NS, "button");
+    const deny = doc.createElementNS(HTML_NS, "button");
+    allow.textContent = "Autoriser une fois";
+    deny.textContent = "Refuser";
+    prompt.append(description, allow, deny);
+    const decide = async answer => {
+      prompt.hidden = true;
+      await IOUtils.writeUTF8(response, answer);
+    };
+    deny.onclick = () => decide("deny");
+    const poll = async () => {
+      try {
+        if (!await IOUtils.exists(request) || strip.hasAttribute("paused")) {
+          prompt.hidden = true;
+          return;
+        }
+        const { id, action, origin, label: target } = await IOUtils.readJSON(request);
+        if (id === lastId) return;
+        lastId = id;
+        const verb = action === "browser_click" ? "Cliquer" : "Saisir";
+        description.textContent = verb + " sur " + origin + " · " + target.replace(/[\p{C}]/gu, " ").slice(0, 80);
+        allow.onclick = () => win.gBrowser.selectedBrowser.currentURI.prePath === origin ? decide(id) : decide("deny");
+        prompt.hidden = false;
+      } catch { prompt.hidden = true; }
+      finally { if (!win.closed) win.setTimeout(poll, 500); }
+    };
+    doc.getElementById("browser").before(prompt);
+    poll();
+  }
+  doc.getElementById("browser").before(strip);
+  refresh();
 }
 
 // Fenêtres de Firefox accrochées à la barre d'outils (« Ajouter Proton Pass ? », permissions
@@ -166,7 +255,7 @@ function userExtensions(win) {
 }
 
 // Bouton de l'extension : son popup s'ouvre, ou son clic est transmis ; sinon son
-// panneau latéral, à la place de la barre PouleyPwolu.
+// panneau latéral, à côté de la barre PouleyPwolu.
 async function runAction(win, extensionId) {
   const policy = WebExtensionPolicy.getByID(extensionId);
   const ext = policy && policy.extension;
@@ -373,13 +462,61 @@ function watchExtensions() {
   Services.prefs.addObserver(DOCK_PREF, () => eachDock(applyDockPosition));
 }
 
+// Les raccourcis réservés de Firefox échappent aux scripts des pages (y compris
+// dans un cadre, un PDF ou about:…). Intercepter la commande avant browser-sets.js.
+const COMMAND_TOPIC = "pouleypwolu-browser-command";
+function installCommands(win) {
+  const { document: doc, gBrowser } = win;
+  const root = doc.documentElement;
+  for (const id of ["key_gotoHistory", "key_openDownloads"]) {
+    doc.getElementById(id)?.setAttribute("reserved", "true");
+  }
+  const send = name => {
+    Services.obs.notifyObservers(win, COMMAND_TOPIC, name);
+  };
+  const page = name => {
+    const extension = WebExtensionPolicy.getByID(ADDON_ID).extension;
+    const url = extension.baseURI.resolve(`pages/${name}.html`);
+    const found = name !== "newtab" && gBrowser.tabs.find(t => !t.closing && t.linkedBrowser.currentURI.spec === url);
+    gBrowser.selectedTab = found || gBrowser.addTab(url, { triggeringPrincipal: extension.principal });
+    gBrowser.selectedBrowser.focus();
+  };
+  win.addEventListener("command", event => {
+    if (!root.hasAttribute("pouley-bar")) return;
+    const id = event.target.id;
+    const key = event.sourceEvent?.target?.id;
+    let action;
+    if (id === "cmd_newNavigatorTab") action = () => page("newtab");
+    else if (id === "key_gotoHistory") action = () => page("historique");
+    else if (id === "Tools:Downloads") action = () => page("telechargements");
+    else if (id === "Browser:OpenLocation") action = () => send("edit-url");
+    else if (id === "viewGenaiChatSidebarKb") action = () => send("ai");
+    else if (id === "Tools:Search") action = () => send(key === "key_search2" ? "ai" : "new-tab");
+    else if (id === "toggleSidebarKb" || key === "key_savePage") action = () => send("toggle-bar");
+    else if (key === "addBookmarkAsKb") action = () => send("pin");
+    else return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    action();
+  }, true);
+  const refresh = () => send("panel-changed");
+  win.addEventListener("SidebarShown", refresh);
+  doc.getElementById("sidebar-box").addEventListener("sidebar-hide", refresh);
+}
+
 // Barre masquée : une zone invisible de 6 px au bord de la fenêtre. La souris la touche →
 // la barre s'affiche aussitôt par-dessus la page (tout se passe dans la fenêtre du
 // navigateur, sans aller-retour avec l'extension) ; elle repart quand la souris la quitte.
-function installPeek(win) {
+function installNavigation(win) {
   const doc = win.document;
   if (doc.getElementById("pouley-hotzone")) return;
   const root = doc.documentElement;
+  // Firefox décharge #sidebar à chaque changement de panneau. Les onglets
+  // ont leur propre conteneur, indépendant du panneau et de son séparateur.
+  installCommands(win);
+  const side = doc.createXULElement("vbox");
+  side.id = "pouley-sidebox";
+  doc.getElementById("browser").prepend(side);
   const zone = doc.createXULElement("box");
   zone.id = "pouley-hotzone";
   doc.getElementById("browser").appendChild(zone);
@@ -388,51 +525,57 @@ function installPeek(win) {
     win.clearTimeout(leaveTimer);
     root.setAttribute("pouley-peek", "true");
   });
-  const box = doc.getElementById("sidebar-box");
-  box.addEventListener("mouseenter", () => win.clearTimeout(leaveTimer));
-  box.addEventListener("mouseleave", () => {
+  side.addEventListener("mouseenter", () => win.clearTimeout(leaveTimer));
+  side.addEventListener("mouseleave", () => {
     if (!root.hasAttribute("pouley-peek")) return;
     win.clearTimeout(leaveTimer);
     leaveTimer = win.setTimeout(() => root.removeAttribute("pouley-peek"), 250);
   });
 }
 
-async function showSidebar(win, open) {
+async function showSidebar(win, extension, open) {
   await whenReady(win);
-  const sc = win.SidebarController;
-  if (!sc) return;
-  const root = win.document.documentElement;
+  const doc = win.document;
+  const root = doc.documentElement;
+  if (!root.hasAttribute("pouley-bar") || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return;
+  installNavigation(win);
   root.removeAttribute("pouley-peek");
-  if (open) {
-    root.removeAttribute("pouley-hidden");
-    if (!sc.isOpen || sc.currentID !== SIDEBAR_ID) await sc.show(SIDEBAR_ID);
-  } else if (sc.isOpen && sc.currentID === SIDEBAR_ID) {
-    // On masque au lieu de fermer : la barre garde son état et se rouvre aussitôt.
-    root.setAttribute("pouley-hidden", "true");
+  root.toggleAttribute("pouley-hidden", !open);
+  // Même masquée au démarrage, la barre doit être prête au premier survol.
+  if (!root.hasAttribute("pouley-top") && !doc.getElementById("pouley-sidebar")) {
+    await mountBar(win, extension, "sidebar/index.html");
   }
 }
 
-// Barre du haut (ou petite barre d'une fenêtre flottante) : une page de l'extension dans
-// un <browser> au-dessus de la page web, préparé comme les panneaux d'extension de
-// Firefox (browser/base/content/webext-panels.js) pour qu'elle ait accès aux API.
 async function setTopBar(win, extension, on, height, pageUrl) {
   const doc = win.document;
-  let bar = doc.getElementById("pouley-topbar");
+  const bar = doc.getElementById("pouley-topbar");
   if (!on) {
     doc.documentElement.removeAttribute("pouley-top");
-    if (bar) bar.remove();
+    bar?.remove();
+    for (const zone of doc.querySelectorAll(".pouley-drag-top")) zone.remove();
     return;
   }
+  doc.documentElement.removeAttribute("pouley-peek");
+  doc.documentElement.removeAttribute("pouley-hidden");
   doc.documentElement.setAttribute(pageUrl ? "pouley-float" : "pouley-top", "true");
   if (pageUrl) doc.documentElement.removeAttribute("pouley-bar");
-  const url = extension.baseURI.resolve(pageUrl || "sidebar/index.html?top=1");
-  if (bar && bar.getAttribute("pouley-url") === url) {
+  doc.getElementById("pouley-sidebox")?.replaceChildren();
+  const path = pageUrl || "sidebar/index.html?top=1";
+  if (bar && bar.getAttribute("pouley-url") === extension.baseURI.resolve(path)) {
     bar.style.height = bar.style.minHeight = `${height}px`;
     return;
   }
-  if (bar) bar.remove();
-  bar = doc.createXULElement("browser");
-  bar.id = "pouley-topbar";
+  bar?.remove();
+  await mountBar(win, extension, path, height);
+}
+
+// Même initialisation que les panneaux d'extension de Firefox (webext-panels.js).
+async function mountBar(win, extension, path, height) {
+  const doc = win.document;
+  const url = extension.baseURI.resolve(path);
+  const bar = doc.createXULElement("browser");
+  bar.id = height ? "pouley-topbar" : "pouley-sidebar";
   bar.setAttribute("pouley-url", url);
   bar.setAttribute("type", "content");
   bar.setAttribute("disableglobalhistory", "true");
@@ -447,9 +590,13 @@ async function setTopBar(win, extension, on, height, pageUrl) {
     bar.setAttribute("maychangeremoteness", "true");
     ready = new Promise((resolve) => bar.addEventListener("XULFrameLoaderCreated", resolve, { once: true }));
   }
-  bar.style.height = bar.style.minHeight = `${height}px`;
-  const anchor = doc.getElementById("browser");
-  anchor.parentNode.insertBefore(bar, anchor);
+  if (height) {
+    bar.style.height = bar.style.minHeight = `${height}px`;
+    doc.getElementById("browser").before(bar);
+  } else {
+    bar.setAttribute("flex", "1");
+    doc.getElementById("pouley-sidebox").appendChild(bar);
+  }
   const init = () => {
     lazy.ExtensionParent.apiManager.emit("extension-browser-inserted", bar);
     bar.messageManager.loadFrameScript("chrome://extensions/content/ext-browser-content.js", false, true);
@@ -457,6 +604,7 @@ async function setTopBar(win, extension, on, height, pageUrl) {
   };
   bar.addEventListener("DidChangeBrowserRemoteness", init);
   await ready;
+  if (!bar.isConnected) return;
   init();
   bar.fixupAndLoadURIString(url, { triggeringPrincipal: extension.principal });
 }
@@ -464,7 +612,7 @@ async function setTopBar(win, extension, on, height, pageUrl) {
 // Extension (autre que PouleyPwolu) dont le panneau latéral est ouvert, ou "".
 function openExtensionPanel(win) {
   const sc = win.SidebarController;
-  if (!sc || !sc.isOpen || !sc.currentID || sc.currentID === SIDEBAR_ID) return "";
+  if (!sc || !sc.isOpen || !sc.currentID) return "";
   for (const policy of WebExtensionPolicy.getActiveExtensions()) {
     if (ExtensionCommon.makeWidgetId(policy.id) + "-sidebar-action" === sc.currentID) return policy.id;
   }
@@ -760,7 +908,7 @@ function hwndOf(win) {
 // change ensuite de moteur dans les réglages de Firefox, on n'y touche plus).
 async function setDefaultSearch() {
   if (Services.prefs.getBoolPref("pouleypwolu.search.set", false)) return;
-  const { SearchService } = ChromeUtils.importESModule("resource://gre/modules/SearchService.sys.mjs");
+  const { SearchService } = ChromeUtils.importESModule("moz-src:///toolkit/components/search/SearchService.sys.mjs");
   await SearchService.init();
   const ddg = SearchService.getEngineByName("DuckDuckGo");
   if (!ddg) return;
@@ -852,10 +1000,10 @@ function setDragRegions(win, rects, where) {
     }
     return;
   }
-  const box = doc.getElementById("sidebar-box");
+  const box = doc.getElementById("pouley-sidebox");
   if (!box) return;
   for (const old of box.querySelectorAll(".pouley-drag")) old.remove();
-  const browser = doc.getElementById("sidebar");
+  const browser = doc.getElementById("pouley-sidebar");
   const offset = browser ? browser.getBoundingClientRect() : { x: 0, y: 0 };
   const base = box.getBoundingClientRect();
   for (const r of rects) {
@@ -904,6 +1052,58 @@ this.pouleyPrivate = class extends ExtensionAPI {
 
     return {
       pouleyPrivate: {
+        onBrowserCommand: new ExtensionCommon.EventManager({
+          context,
+          name: "pouleyPrivate.onBrowserCommand",
+          register(fire) {
+            const observer = (win, topic, name) => fire.async(name);
+            Services.obs.addObserver(observer, COMMAND_TOPIC);
+            return () => Services.obs.removeObserver(observer, COMMAND_TOPIC);
+          },
+        }).api(),
+
+        async toggleAssistant(windowId, url) {
+          const win = oneWindow(context, windowId);
+          if (!win.document.documentElement.hasAttribute("pouley-bar") || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return false;
+          const sc = win.SidebarController;
+          if (!sc?.sidebars.get("viewGenaiChatSidebar")?.visible) return false;
+          if (sc.isOpen && sc.currentID === "viewGenaiChatSidebar") {
+            sc.hide();
+            return true;
+          }
+          if (!Services.io.newURI(url).schemeIs("https")) return false;
+          Services.prefs.setStringPref("browser.ml.chat.provider", url);
+          await sc.show("viewGenaiChatSidebar");
+          return sc.currentID === "viewGenaiChatSidebar";
+        },
+
+        async setBrowsingOptions(autoPip, compactLinks) {
+          const prefs = Services.prefs;
+          const defaults = prefs.getDefaultBranch("");
+          defaults.setBoolPref("media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled", autoPip);
+          defaults.setIntPref("browser.link.open_newwindow.override.external", compactLinks ? 2 : -1);
+          prefs.setBoolPref("pouleypwolu.compactLinks", compactLinks);
+        },
+
+        async getAccessLog() {
+          const dir = auditDir();
+          if (!await IOUtils.exists(dir)) return [];
+          const files = (await IOUtils.getChildren(dir)).filter(f => /^(mcp|gecko)-\d{4}-\d{2}\.jsonl$/.test(PathUtils.filename(f)));
+          const entries = [];
+          for (const file of files) {
+            const size = (await IOUtils.stat(file)).size;
+            const data = await IOUtils.read(file, { offset: Math.max(0, size - 256000) });
+            for (const row of decode(data).split("\n")) {
+              if (row) try { entries.push(JSON.parse(row)); } catch {}
+            }
+          }
+          return entries.sort((a, b) => String(b.time).localeCompare(String(a.time))).slice(0, 500);
+        },
+
+        async isMcpSession() {
+          return Services.prefs.getBoolPref("pouleypwolu.mcp", false);
+        },
+
         async init() {
           if (extension.id !== ADDON_ID) throw new context.cloneScope.Error("Réservé à PouleyPwolu");
           // Manifest V3 : Firefox n'accorde pas d'office l'accès aux sites ; l'extension
@@ -919,11 +1119,22 @@ this.pouleyPrivate = class extends ExtensionAPI {
             // contient « Firefox/ » (sinon : « Télécharger Firefox »). Réglage par défaut
             // (engine/prefs) appliqué aussi ici, pour les moteurs compilés avant lui.
             Services.prefs.getDefaultBranch("").setBoolPref("general.useragent.compatMode.firefox", true);
+            Services.prefs.getDefaultBranch("").setBoolPref("sidebar.openTabsPanel.enabled", true);
             for (const win of browserWindows()) prepareWindow(win);
             setDefaultSearch().catch(() => {});
             syncLangpacks().catch((err) => dump(`[PouleyPwolu] langues : ${err}\n`));
             Services.obs.addObserver(onWindow, "browser-delayed-startup-finished");
-            context.callOnClose({ close: () => Services.obs.removeObserver(onWindow, "browser-delayed-startup-finished") });
+            const topics = ["passwordmgr-storage-changed", "passwordmgr-crypto-login", "passwordmgr-crypto-loginCanceled"];
+            if (Services.prefs.getBoolPref("pouleypwolu.mcp", false)) topics.push("passwordmgr-form-submission-detected");
+            const onLogin = (subject, topic, data) => {
+              const action = topic === "passwordmgr-storage-changed" ? data : topic;
+              if (/^[a-zA-Z-]+$/.test(action)) auditLogin(action).catch(() => {});
+            };
+            for (const topic of topics) Services.obs.addObserver(onLogin, topic);
+            context.callOnClose({ close() {
+              for (const topic of topics) Services.obs.removeObserver(onLogin, topic);
+              Services.obs.removeObserver(onWindow, "browser-delayed-startup-finished");
+            } });
             return true;
           } catch (err) {
             // Message lisible côté extension (sinon Firefox le remplace par « unexpected error »).
@@ -934,18 +1145,19 @@ this.pouleyPrivate = class extends ExtensionAPI {
 
         async setSidebar(windowId, open) {
           loadSheet();
-          for (const win of windowsFor(context, windowId)) await showSidebar(win, open);
+          for (const win of windowsFor(context, windowId)) await showSidebar(win, extension, open);
         },
 
         async setSidebarLayout(windowId, right, width) {
           // La barre latérale de Firefox est du même côté dans toutes les fenêtres.
           Services.prefs.setBoolPref("sidebar.position_start", !right);
           const win = oneWindow(context, windowId);
-          const box = win.document.getElementById("sidebar-box");
+          await whenReady(win);
+          if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return;
+          installNavigation(win);
+          const box = win.document.getElementById("pouley-sidebox");
           if (box) {
-            box.setAttribute("pouley-width", "true");
             box.style.setProperty("--pouley-sidebar-width", `${width}px`);
-            box.style.width = `${width}px`;
           }
         },
 
@@ -1070,6 +1282,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
         },
 
         async openInternal({ url, windowId, tabId, active }) {
+          if (url === "about:logins") await auditLogin("openLogins").catch(() => {});
           const principal = Services.scriptSecurityManager.getSystemPrincipal();
           if (tabId != null) {
             const tab = tabManager.get(tabId).nativeTab;
@@ -1098,7 +1311,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
 
         async closeExtensionPanel(windowId) {
           const win = oneWindow(context, windowId);
-          if (openExtensionPanel(win)) await win.SidebarController.show(SIDEBAR_ID);
+          if (openExtensionPanel(win)) await win.SidebarController.hide();
         },
 
         async runExtensionAction({ extensionId, windowId }) {
@@ -1108,6 +1321,15 @@ this.pouleyPrivate = class extends ExtensionAPI {
         async createSplit(tabIds) {
           const tabs = tabIds.map((id) => tabManager.get(id).nativeTab);
           const gBrowser = tabs[0].ownerGlobal.gBrowser;
+          if (tabs.length === 3) {
+            const [a, b, c] = tabs;
+            const view = a.splitview;
+            if (!view || b.splitview !== view || view.tabs.length !== 2 || c.pinned || c.splitview || c.ownerGlobal !== a.ownerGlobal)
+              throw new context.cloneScope.Error("Choisis un onglet non épinglé de la même fenêtre.");
+            view.addTabs([c]);
+            gBrowser.selectedTab = c;
+            return view.splitViewId;
+          }
           const view = gBrowser.addTabSplitView(tabs, { insertBefore: tabs[0] });
           if (!view) throw new context.cloneScope.Error("Vue côte à côte impossible");
           gBrowser.selectedTab = tabs[0];
@@ -1181,7 +1403,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
         },
 
         async canAutoUpdate(currentVersion) {
-          if (!installedCopy()) return false;
+          if (Services.prefs.getBoolPref("pouleypwolu.mcp", false) || !installedCopy()) return false;
           cleanOldUpdates(currentVersion).catch(() => {});
           return true;
         },

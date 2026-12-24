@@ -5,9 +5,9 @@
   <title>Nouvel onglet</title>
   <link rel="stylesheet" href="pages.css" />
   <style>
-    body { display: grid; place-items: center; overflow: hidden;
+    body { display: grid; place-items: center; overflow: auto;
       background: radial-gradient(80% 60% at 50% 0%, rgba(255, 225, 0, 0.07), transparent 70%), radial-gradient(70% 50% at 50% 100%, rgba(21, 101, 216, 0.1), transparent 70%), var(--panel); }
-    main { width: min(620px, 90vw); text-align: center; margin-top: -6vh; }
+    main { width: min(620px, 90vw); text-align: center; padding: 20px 0; }
     .poule { width: 104px; height: 104px; margin: 0 auto 18px; animation: bob 2.6s ease-in-out infinite; cursor: pointer; }
     .poule.peck { animation: peck 0.25s ease-in-out 3; transform-origin: 50% 90%; }
     @keyframes bob { 50% { transform: translateY(-6px); } }
@@ -18,8 +18,12 @@
     .box { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 18px; border-radius: 16px; background: var(--elev); border: 1.5px solid var(--line); transition: border-color 0.2s, box-shadow 0.2s; }
     .box:focus-within { border-color: var(--yellow); box-shadow: 0 0 0 4px rgba(255, 225, 0, 0.12); }
     .box svg { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; flex: none; }
-    input { flex: 1; height: 100%; background: none; border: 0; outline: none; color: var(--bright); font: 17px 'Onest', sans-serif; }
-    .actions { display: flex; gap: 8px; justify-content: center; }
+    [hidden] { display: none !important; }
+    input { min-width: 0; flex: 1; height: 100%; background: none; border: 0; outline: none; color: var(--bright); font: 17px 'Onest', sans-serif; }
+    #assistant { color: var(--bright); background: var(--elev); font: inherit; border: 1px solid var(--line); padding: 5px 9px; border-radius: 8px; }
+    #assistant:focus-visible { outline: 2px solid var(--yellow); }
+    .providers { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
     .trust { margin-top: 30px; display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
     .trust span { display: inline-flex; gap: 6px; align-items: center; }
     .trust i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; display: inline-block; }
@@ -45,14 +49,15 @@
       <div class="actions">
         <button class="btn primary" type="submit" data-go="search"><span class="lg" id="lg-engine"></span><span id="t-engine">Rechercher</span></button>
         <button class="btn" type="submit" data-go="search2" id="b-engine2" hidden><span class="lg" id="lg-engine2"></span><span id="t-engine2"></span></button>
-        <button class="btn" type="submit" data-go="ask"><span class="lg" id="lg-ai"></span><span id="t-ai">Demander</span></button>
+        <button class="btn" type="submit" data-go="ask" id="ask"><span class="lg" id="lg-ai"></span><span id="t-ai">Demander</span></button>
       </div>
+      <label class="providers">Assistant pour cet onglet <select id="assistant"></select> <span>Maj + Entrée</span></label>
     </form>
     <div class="trust">
       <span><i></i>Zéro télémétrie</span>
       <span><i></i>Bouclier anti-traqueurs actif</span>
       <span><i></i>HTTPS partout</span>
-      <span><i></i>Aucun historique enregistré</span>
+      <a href="historique.html" style="color:inherit">Historique</a>
     </div>
   </main>
   <a class="game" href="jeu.html">🦊 Jouer à Pouley contre le Renard</a>

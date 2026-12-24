@@ -7,6 +7,33 @@ Chromium est archivée dans la branche `moteur-chromium`.
 Ce dépôt ne contient pas Firefox : il fige la version utilisée et garde ce que
 PouleyPwolu y ajoute.
 
+## Barre et assistants IA
+
+Depuis la 0.3.2, Ctrl+H et Ctrl+J ouvrent ou retrouvent les onglets Historique et
+Téléchargements dans la fenêtre courante. Ctrl+B bascule les marque-pages Firefox.
+Les panneaux de Firefox et des extensions s’ouvrent à côté des onglets PouleyPwolu.
+Ctrl+S masque la barre latérale sans fermer le panneau.
+
+Ctrl+T et le bouton + ouvrent la page de recherche. Ctrl+K conserve la palette.
+Ctrl+E ouvre ou ferme l’assistant sélectionné dans les réglages. Maj+Entrée pose
+une question à l’IA sélectionnée dans le nouvel onglet. Si un moteur IA est le
+moteur principal, Ctrl+Entrée utilise le moteur classique de secours.
+La recherche IA transmet la requête au fournisseur choisi. L’action de résumé
+lui donne le domaine et le chemin, sans paramètres ni fragment. Évite de partager
+une page dont le chemin est confidentiel. Le blocage de certains liens sensibles
+peut aussi empêcher de résumer une page publique.
+
+Pour afficher trois pages, crée une vue côte à côte, puis fais un clic droit sur
+un autre onglet de la même fenêtre et choisis « Ajouter une troisième colonne ».
+Les trois pages ont la même largeur.
+
+Le [serveur MCP facultatif](mcp.md) travaille dans un profil séparé. Le journal des
+accès est disponible dans les réglages IA ou Mots de passe.
+
+Après compilation, `python -B scripts/test-barre.py` teste une copie temporaire de
+Gecko sans modifier ton profil. La sonde vérifie le nouvel onglet, les panneaux,
+la barre, le journal et les trois colonnes.
+
 ## Organisation
 
 | Chemin | Rôle |
@@ -66,6 +93,14 @@ symboliques que Firefox ne lit pas (l'arrière-plan de l'extension ne démarre p
 - Windows enregistre le navigateur sous `Firefox-<empreinte>` (nom affiché : PouleyPwolu) ;
   ses liens s'appellent `FirefoxURL-<empreinte>`. L'installateur retrouve la bonne clé par
   le chemin de `pouleypwolu.exe`.
+
+### Tester les raccourcis et les panneaux
+
+Après compilation, `python -B scripts/test-barre.py` lance une copie temporaire de
+Gecko sans fenêtre et simule les raccourcis avec les outils de test de Firefox.
+Le test vérifie les onglets Historique et Téléchargements, les marque-pages,
+le survol de la barre masquée et les changements de position. Il laisse les
+profils existants et le navigateur en cours intacts.
 
 ## Compiler gratuitement sur GitHub
 

@@ -19,6 +19,9 @@ if ($Extension) {
   $cible = Join-Path $src 'obj-pouleypwolu\dist\bin\browser\chrome\browser\builtin-addons\pouleypwolu'
   if (Test-Path $cible) { Remove-Item -Recurse -Force $cible }
   Copy-Item -Recurse (Join-Path $depot 'engine\extension') $cible
+  $bin = Split-Path $exe
+  Copy-Item (Join-Path $depot 'engine\chrome\pouleypwolu.css') (Join-Path $bin 'browser\chrome\browser\content\browser\pouleypwolu.css') -Force
+  Copy-Item (Join-Path $depot 'engine\pouleypwolu-mcp.mjs') $bin -Force
 }
 
 $profil = Join-Path $work 'profil-essai'

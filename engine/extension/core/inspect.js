@@ -394,6 +394,8 @@ async function showAid(recId, payload) {
 const MENU = [
   { id: 'pw-aid-image', title: 'Cette image vient-elle d’une IA ?', contexts: ['image'] },
   { id: 'pw-aid-text', title: 'Ce texte vient-il d’une IA ?', contexts: ['selection'] },
+  ...Object.entries(self.PouleyConfig.SEARCH_ENGINES).filter(([, e]) => e.shortcut).map(([key, e]) =>
+    ({ id: 'pw-search-' + key, title: 'Rechercher avec ' + e.label, contexts: ['selection'] })),
   { id: 'pw-ask', title: 'Demander à l’IA : « %s »', contexts: ['selection'] },
   { id: 'pw-inspect', title: 'Inspecter le site (technos, couleurs, vie privée)', contexts: ['page'] },
   { id: 'pw-aid-page', title: 'Détecter l’IA dans cette page (textes et images)', contexts: ['page'] },
@@ -409,6 +411,12 @@ createMenus();
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const recId = tab && recOf(tab.id);
   if (!recId) return;
+  if (String(info.menuItemId).startsWith('pw-search-')) {
+    const engine = self.PouleyConfig.SEARCH_ENGINES[info.menuItemId.slice('pw-search-'.length)];
+    const query = info.selectionText?.trim().slice(0, 2000);
+    if (engine?.shortcut && query) await chrome.tabs.create({ windowId: tab.windowId, url: self.PouleyConfig.fill(engine.url, query) });
+    return;
+  }
   switch (info.menuItemId) {
     case 'pw-aid-image': {
       sendUi('toast', { text: 'Pouley examine l’image…' });
@@ -430,7 +438,9 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       full = full.trim().slice(0, 40000);
       return showAid(recId, { kind: 'text', text: full.slice(0, 4000), result: aiDetect.analyzeText(full) });
     }
-    case 'pw-ask': return commands['ai.ask'](`Explique-moi : « ${String(info.selectionText || '').trim().slice(0, 2000)} »`);
+    case 'pw-ask':
+      if (info.editable) return sendUi('toast', { text: 'Les champs de saisie restent privés.' });
+      return commands['ai.ask'](`Explique-moi : « ${String(info.selectionText || '').trim().slice(0, 2000)} »`);
     case 'pw-inspect': return showPanel(recId, 'inspector', 'privacy');
     case 'pw-aid-page': return showPanel(recId, 'inspector', 'ai');
     case 'pw-ask-page': return commands['ai.askPage']();

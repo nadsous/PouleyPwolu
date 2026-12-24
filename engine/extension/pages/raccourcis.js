@@ -30,6 +30,8 @@ const GROUPS = [
     ['Capture d’une zone', ['Ctrl', 'Maj', 'X']],
     ['Écrire sur la page (stylo)', ['Ctrl', 'Maj', 'D']],
     ['Masquer des éléments gênants', ['Ctrl', 'Maj', 'H']],
+    ['Marque-pages de Firefox', ['Ctrl', 'B']],
+    ['Panneau des onglets ouverts', ['Ctrl', 'Alt', 'U']],
     ['Historique', ['Ctrl', 'H']],
     ['Téléchargements', ['Ctrl', 'J']],
     ['Cet aide-mémoire', ['Ctrl', '/']],

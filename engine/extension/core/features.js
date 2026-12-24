@@ -4,7 +4,7 @@
 // Repris de src/main/main.js.
 import {
   store, commands, runtime, byChrome, findTab, current, sendUi, scheduleBroadcast, popupMenu,
-  snapshotExtra, ensureView, mainWindow, activateTab, activePoulailler, openTab, ready, floatWindows, extBadges,
+  snapshotExtra, ensureView, mainWindow, activateTab, activePoulailler, openTab, ready, floatWindows, extBadges, userExtensions,
 } from './main.js';
 
 const S = () => store.state.settings;
@@ -16,15 +16,13 @@ const chromeIdOf = (recId) => { const rt = runtime.get(recId); return rt && rt.c
 // Extensions : leur bouton dans la barre ouvre leur fenêtre (à côté du bouton) ou
 // leur panneau (à droite de la page, comme Claude).
 
-const AI_EXTENSIONS = ['fcoeoabgfenejglbffodgkkbkcdhcgfn', 'hehggadaopoacecdllhhajmbjkdcmajg']; // Claude, ChatGPT
-
 async function refreshPanel() {
   if (!P) return;
   const id = await P.getExtensionPanel(await mainWindow()).catch(() => '');
   const panel = id || null;
   if (snapshotExtra.sidePanel !== panel) {
     snapshotExtra.sidePanel = panel;
-    snapshotExtra.aiOpen = !!panel && AI_EXTENSIONS.includes(panel);
+
     scheduleBroadcast();
   }
 }
@@ -51,7 +49,7 @@ async function floatTab(recId) {
   const rt = await ensureView(recId);
   if (!rt || rt.chromeId == null) return;
   if (rt.floating) return dockTab(recId, true);
-  if (snapshotExtra.split && [snapshotExtra.split.a, snapshotExtra.split.b].includes(recId)) await endSplit();
+  if (snapshotExtra.split && [snapshotExtra.split.a, snapshotExtra.split.b, snapshotExtra.split.c].includes(recId)) await endSplit();
   const main = await chrome.windows.get(await mainWindow()).catch(() => null);
   const w = 520;
   const h = 340;
@@ -67,7 +65,6 @@ async function floatTab(recId) {
   if (!win) { rt.floating = false; return; }
   floatWindows.ids.add(win.id);
   rt.floatWindowId = win.id;
-  await chrome.sidePanel.close({ windowId: win.id }).catch(() => {});
   // Chromium garde la taille de la fenêtre d'origine pour un onglet déplacé : on la réduit.
   await chrome.windows.update(win.id, { width: w, height: h, left, top }).catch(() => {});
   if (P) {
@@ -174,6 +171,20 @@ async function startSplit({ other, input } = {}) {
   scheduleBroadcast();
 }
 
+async function addThird(id) {
+  const sp = snapshotExtra.split;
+  if (!sp || sp.c || !findTab(id) || [sp.a, sp.b].includes(id)) return;
+  try {
+    const view = await ensureView(id);
+    if (!view || sp !== snapshotExtra.split) return;
+    await createSplit([chromeIdOf(sp.a), chromeIdOf(sp.b), view.chromeId]);
+    sp.c = id;
+    scheduleBroadcast();
+  } catch (error) {
+    sendUi('toast', { text: 'Partage impossible. ' + error.message });
+  }
+}
+
 async function endSplit() {
   const sp = snapshotExtra.split;
   snapshotExtra.split = null;
@@ -186,11 +197,11 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   const sp = snapshotExtra.split;
   if (!sp || change.splitViewId === undefined) return;
   const rec = byChrome.get(tabId);
-  if ((rec === sp.a || rec === sp.b) && change.splitViewId !== sp.id) { snapshotExtra.split = null; scheduleBroadcast(); }
+  if ([sp.a, sp.b, sp.c].filter(Boolean).includes(rec) && change.splitViewId !== sp.id) { snapshotExtra.split = null; scheduleBroadcast(); }
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   const sp = snapshotExtra.split;
-  if (sp && [sp.a, sp.b].some((id) => chromeIdOf(id) === tabId || chromeIdOf(id) == null)) { snapshotExtra.split = null; scheduleBroadcast(); }
+  if (sp && [sp.a, sp.b, sp.c].filter(Boolean).some((id) => chromeIdOf(id) === tabId || chromeIdOf(id) == null)) endSplit();
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -314,7 +325,7 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 // Badges des boutons d'extensions (le nombre de pubs bloquées…), pour l'onglet affiché.
 async function refreshBadges() {
-  if (!P || !P.getExtensionBadges) return;
+  if (!P || !P.getExtensionBadges || (!userExtensions.length && !extBadges.size)) return;
   const list = await P.getExtensionBadges(await mainWindow()).catch(() => null);
   if (!list) return;
   const next = new Map(list.map((b) => [b.extensionId, { text: b.text, color: b.color }]));
@@ -331,17 +342,15 @@ chrome.tabs.onActivated.addListener(() => ready.then(refreshBadges));
 
 Object.assign(commands, {
   'ext.popup': ({ id, rect } = {}) => id && runAction(id, rect),
-  // Ctrl+E : le panneau de l'assistant IA installé (Claude, ChatGPT).
+  // L'assistant utilise le panneau web natif de Gecko. Si la fonction est
+  // désactivée dans Firefox, ouvrir le même service dans un onglet.
   'ai.toggle': async () => {
-    if (snapshotExtra.sidePanel && P) {
-      await P.closeExtensionPanel(await mainWindow()).catch(() => {});
-      return refreshPanel();
-    }
-    const all = await chrome.management.getAll().catch(() => []);
-    const ai = AI_EXTENSIONS.map((id) => all.find((e) => e.id === id && e.enabled)).find(Boolean);
-    if (ai) return runAction(ai.id, null);
-    sendUi('settings:open', 'ia');
+    const providers = self.PouleyConfig.AI_PROVIDERS;
+    const provider = providers[S().ai] || providers.claude;
+    const opened = await P.toggleAssistant(await mainWindow(), provider.home).catch(() => false);
+    if (!opened) openTab({ url: provider.home });
   },
+  'ext.panelRefresh': refreshPanel,
   'ext.panelClose': async () => { if (P) await P.closeExtensionPanel(await mainWindow()).catch(() => {}); return refreshPanel(); },
   'tab.float': (id) => floatTab(id || current()),
   'tab.dock': (id) => dockTab(id || current(), true),
@@ -351,6 +360,7 @@ Object.assign(commands, {
   },
   'split.start': (a) => startSplit(a),
   'split.end': () => endSplit(),
+  'split.addThird': addThird,
   'split.ratio': () => null,
   'split.swap': () => null,
   'split.menu': () => {
@@ -438,6 +448,9 @@ ready.then(applyLanguage);
 function applyMaterial() {
   if (P && P.setWindowMaterial) P.setWindowMaterial(S().windowMaterial || 'none').catch(() => {});
 }
+const applyBrowsingOptions = () => P.setBrowsingOptions(!!S().autoPip, !!S().compactLinks);
+ready.then(applyBrowsingOptions);
+
 const setSettings = commands['settings.set'];
 commands['settings.set'] = async (patch = {}) => {
   const r = await setSettings(patch);

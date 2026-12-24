@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Journal des accès</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <style>
+    .row { grid-template-columns: 66px minmax(0,1fr) auto; cursor: default }
+    .row .denied { --h: var(--key) }
+    .row .ok { --h: var(--str) }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>Journal des accès <span class="tag">Local</span></h1>
+    <span class="grow"></span>
+    <button class="btn sm" id="refresh">Actualiser</button>
+  </header>
+  <main class="list">
+    <p>Les 500 derniers événements des sessions MCP et du gestionnaire intégré sur ce compte Windows. Les opérations internes des extensions de mots de passe restent privées.</p>
+    <div id="list" aria-live="polite"></div>
+  </main>
+  <script src="acces.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

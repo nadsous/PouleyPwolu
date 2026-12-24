@@ -4,7 +4,7 @@
    La fenêtre naît avec pouley-bar ; l'extension l'enlève dans les fenêtres privées, Tor
    et en superposition (experiments/parent.js). */
 /* Barre PouleyPwolu : la barre d'onglets et le lanceur de Firefox laissent la place
-   à la barre de l'extension (sidebar_action). */
+   à la barre de l'extension (#pouley-sidebox). */
 /* La barre PouleyPwolu a sa propre adresse, ses boutons et ceux de la fenêtre : la barre
    d'outils de Firefox disparaît (déplacer la fenêtre : pouleyPrivate.startWindowDrag). */
 :root[pouley-bar]:not([privatebrowsingmode]) #navigator-toolbox {
@@ -17,24 +17,41 @@
 :root[pouley-bar]:not([privatebrowsingmode]) #TabsToolbar,
 :root[pouley-bar]:not([privatebrowsingmode]) sidebar-main,
 :root[pouley-bar]:not([privatebrowsingmode]) #vertical-tabs,
-:root[pouley-bar]:not([privatebrowsingmode]) #sidebar-header,
-:root[pouley-bar]:not([privatebrowsingmode]) #sidebar-panel-header,
+:root[pouley-bar]:not([privatebrowsingmode]) #sidebar-container,
 :root[pouley-bar]:not([privatebrowsingmode]) #sidebar-launcher-splitter {
   visibility: collapse !important;
 }
+/* Le panneau natif conserve son titre, sa fermeture et sa propre largeur. */
 :root[pouley-bar]:not([privatebrowsingmode]) #sidebar-box {
-  min-width: 200px !important;
-  max-width: 440px !important;
-  border: none !important;
+  color-scheme: dark;
+  color: #f4f4f5;
+  --sidebar-background-color: #1b1b1f;
+  --sidebar-text-color: #f4f4f5;
+  --sidebar-border-color: #303037;
+  --focus-outline-color: #ffe100;
+  min-width: min(220px, 42vw) !important;
+  max-width: min(520px, 42vw) !important;
+  margin: 8px 4px;
+  padding: 0;
+  border: 1px solid var(--sidebar-border-color);
+  border-radius: 12px;
+  overflow: clip;
+}
+:root[pouley-bar] #sidebar {
+  outline: none !important;
   box-shadow: none !important;
 }
-:root[pouley-bar]:not([privatebrowsingmode]) #sidebar-box[pouley-width] {
-  width: var(--pouley-sidebar-width) !important;
+/* Gecko réordonne les enfants de #browser en ligne à chaque changement de côté. */
+#pouley-sidebox {
+  position: relative;
+  order: -1 !important;
+  flex: none;
+  width: min(var(--pouley-sidebar-width, 264px), 45vw);
+  background: #111113;
 }
+:root[sidebar-positionend] #pouley-sidebox { order: 100 !important; }
+#pouley-sidebar { min-width: 0; border: 0; }
 /* Zones de déplacement (setDragRegions) : barre de titre native, invisible. */
-:root[pouley-bar]:not([privatebrowsingmode]) #sidebar-box {
-  position: relative !important;
-}
 .pouley-drag {
   position: absolute;
   z-index: 10;
@@ -62,8 +79,7 @@
   overflow: clip !important;
 }
 /* Barre masquée (Ctrl+S) : la barre de l'extension n'occupe plus de place. */
-:root[pouley-bar]:not([privatebrowsingmode])[pouley-hidden]:not([pouley-peek]) #sidebar-box,
-:root[pouley-bar]:not([privatebrowsingmode])[pouley-hidden] #sidebar-splitter {
+:root[pouley-bar]:not([privatebrowsingmode])[pouley-hidden]:not([pouley-peek]) #pouley-sidebox {
   visibility: collapse !important;
 }
 /* … et réapparaît aussitôt, par-dessus la page, quand la souris touche le bord. */
@@ -80,10 +96,10 @@
   left: auto;
   right: 0;
 }
-:root[pouley-bar]:not([privatebrowsingmode])[pouley-hidden]:not([pouley-peek]) #pouley-hotzone {
+:root[pouley-bar]:not([privatebrowsingmode])[pouley-hidden]:not([pouley-top], [pouley-peek]) #pouley-hotzone {
   display: block;
 }
-:root[pouley-bar]:not([privatebrowsingmode])[pouley-hidden][pouley-peek] #sidebar-box {
+:root[pouley-bar]:not([privatebrowsingmode])[pouley-hidden][pouley-peek] #pouley-sidebox {
   position: fixed !important;
   top: 0 !important;
   bottom: 0 !important;
@@ -92,7 +108,7 @@
   background: #111113 !important;
   box-shadow: 24px 0 70px -14px rgba(0, 0, 0, 0.7) !important;
 }
-:root[pouley-bar]:not([privatebrowsingmode])[sidebar-positionend][pouley-hidden][pouley-peek] #sidebar-box {
+:root[pouley-bar]:not([privatebrowsingmode])[sidebar-positionend][pouley-hidden][pouley-peek] #pouley-sidebox {
   left: auto !important;
   right: 0 !important;
   box-shadow: -24px 0 70px -14px rgba(0, 0, 0, 0.7) !important;
@@ -141,8 +157,9 @@
   font-size: 11px;
 }
 /* Barre du haut et fenêtres flottantes : ni barre latérale ni barre d'outils. */
-:root[pouley-top] #sidebar-box,
-:root[pouley-top] #sidebar-splitter,
+:root[pouley-top] #pouley-sidebox,
+:root[pouley-top] #pouley-hotzone,
+:root[pouley-float] #pouley-sidebox,
 :root[pouley-float] #sidebar-box,
 :root[pouley-float] #sidebar-splitter,
 :root[pouley-float] #navigator-toolbox,
@@ -169,4 +186,25 @@
 #pouley-topbar {
   border: none;
   flex: none;
+}
+
+/* Commandes de confiance hors de la zone contrôlée par les pages web. */
+:is(#pouley-agent, #pouley-consent) {
+  align-items: center; gap: 8px; padding: 6px 12px;
+  color: #ffe100; background: #17171b; font: 13px "Segoe UI", sans-serif;
+}
+#pouley-agent[paused] { color: #8fe6ae; }
+:is(#pouley-agent, #pouley-consent) strong { flex: 1; }
+:is(#pouley-agent, #pouley-consent) button {
+  color: #f4f4f5; background: #2b2b32; border: 0; border-radius: 7px;
+  padding: 5px 12px; cursor: pointer; font: inherit;
+}
+:is(#pouley-agent, #pouley-consent) button:hover { background: #42424b; }
+:is(#pouley-agent, #pouley-consent) button:last-child { color: #ffaba8; }
+
+/* Trois pages de même largeur. À deux, Gecko garde son séparateur redimensionnable. */
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels:has(> .split-view-panel-active[column="2"]) {
+  > .split-view-panel-active { flex: 1 1 0% !important; min-width: 0 !important; }
+  > .split-view-panel-active[column="2"] { order: 3; }
+  > .split-view-splitter { display: none !important; }
 }

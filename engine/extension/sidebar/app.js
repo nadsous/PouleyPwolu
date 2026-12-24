@@ -22,7 +22,7 @@
   for (const el of document.querySelectorAll('svg[data-i]')) el.innerHTML = I.raw(el.dataset.i);
   const B = window.PouleyBrands;
   // Logo officiel (assistant IA ou moteur de recherche) dans un <span>.
-  const logo = (key, cls) => { const s = document.createElement('span'); s.className = 'logo-slot' + (cls ? ' ' + cls : ''); s.innerHTML = B.svg(key); return s; };
+  const logo = (key, cls) => { const s = document.createElement('span'); s.className = 'logo-slot' + (cls ? ' ' + cls : ''); s.innerHTML = B.svg(SEARCH_ENGINES[key]?.logo || key); return s; };
   const icon = (id, cls) => { const s = document.createElement('span'); s.className = 'icw' + (cls ? ' ' + cls : ''); s.innerHTML = I.svg(id); return s; };
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -99,7 +99,7 @@
   }
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?]/)[0];
-    return { newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON' }[host] || 'PouleyPwolu';
+    return { acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -303,7 +303,7 @@
     if (rec.ephemeral) el.append(icon('fantome', 'eph'));
     if (rt.floating) el.append(icon('superposition', 'eph floatmark'));
     const sp = snap.split;
-    if (sp && (sp.a === rec.id || sp.b === rec.id) && splitActive()) el.append(icon('cote', 'eph floatmark'));
+    if (sp && [sp.a, sp.b, sp.c].includes(rec.id) && splitActive()) el.append(icon('cote', 'eph floatmark'));
     el.append(h('span', { class: 'title' }, title));
     // Un assistant IA (extension) pilote cet onglet : son logo, et un clic l'arrête.
     const agent = rt.agent && (snap.userExtensions || []).find((e) => e.id === rt.agent);
@@ -641,7 +641,7 @@
     if (!sp) return null;
     const a = findRec(sp.a);
     const b = findRec(sp.b);
-    if (!a || !b || rtOf(sp.a).floating || rtOf(sp.b).floating) return null;
+    if (!a || !b || (sp.c && (!findRec(sp.c) || rtOf(sp.c).floating)) || rtOf(sp.a).floating || rtOf(sp.b).floating) return null;
     return sp;
   }
   function splitPanes(c) {
@@ -780,7 +780,8 @@
       inChromiumBar() ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
       inChromiumBar() ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,
       inChromiumBar() ? { label: 'Réglages en JSON (pouley.json)', icon: 'outils', run: () => openSettings('json') } : null,
-      { label: 'Ouvrir l’assistant IA (extension)', icon: 'ia', run: () => api.cmd('ai.toggle') },
+      { label: 'Journal des accès IA et coffre', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
+      { label: 'Ouvrir l’assistant IA (Ctrl+E)', icon: 'ia', run: () => api.cmd('ai.toggle') },
       { label: `Résumer la page avec ${ai.label}`, logo: s.ai, run: () => api.cmd('ai.askPage') },
       { label: 'Onglet éphémère (rien n’est gardé)', icon: 'fantome', run: () => api.cmd('tab.new', { ephemeral: true }) },
       { label: 'Rouvrir le dernier onglet fermé', icon: 'retour', run: () => api.cmd('tab.reopen') },
@@ -828,8 +829,7 @@
     const s = S();
     const engine = SEARCH_ENGINES[s.searchEngine];
     const ai = AI_PROVIDERS[s.ai];
-    // Perplexity par défaut : un moteur classique en second choix (Ctrl+Entrée).
-    const k2 = s.searchEngine === 'comet' ? (SEARCH_ENGINES[s.searchEngine2] && s.searchEngine2 !== 'comet' ? s.searchEngine2 : 'duckduckgo') : null;
+    const k2 = window.PouleyConfig.secondaryEngine(s);
     const engine2 = k2 && SEARCH_ENGINES[k2];
     const search2 = (q) => go(fill(engine2.url, q));
 
@@ -957,7 +957,7 @@
   function choiceCards(options, value, onPick) {
     return h('div', { class: 'cards' }, ...Object.entries(options).map(([k, o]) =>
       h('button', { class: 'card' + (value === k ? ' on' : ''), onclick: () => onPick(k) },
-        h('b', null, B.LOGOS[k] ? logo(k, 'card-logo') : null, o.label),
+        h('b', null, B.LOGOS[SEARCH_ENGINES[k]?.logo || k] ? logo(k, 'card-logo') : null, o.label),
         h('small', null, o.note || o.by || ''))));
   }
   // ───────────────────────────────────────────── Paramètres, style Nads
@@ -987,23 +987,6 @@
 
   const opt = (code, label, note, extra) => ({ code, label, note, ...extra });
 
-  // Assistants IA : les extensions officielles, qui pilotent les onglets.
-  const AI_EXTENSIONS = [
-    { key: 'claude', id: 'fcoeoabgfenejglbffodgkkbkcdhcgfn', name: 'Claude', by: 'Anthropic', logo: 'claude',
-      desc: 'Lit la page, clique, remplit et navigue pour toi. Il faut un forfait Claude payant.' },
-    { key: 'chatgpt', id: 'hehggadaopoacecdllhhajmbjkdcmajg', name: 'ChatGPT', by: 'OpenAI', logo: 'chatgpt',
-      desc: 'Lit tes onglets, les range et peut agir dessus. Il faut un compte ChatGPT.' },
-  ];
-  const aiExtOf = (x) => (snap.userExtensions || []).find((e) => e.id === x.id && e.available) || null;
-  // Installée : ouvre son panneau (Ctrl+E). Sinon : l'installer depuis le Chrome Web Store.
-  function aiExtRun(x) {
-    const e = aiExtOf(x);
-    if (!e) return installExtension(x.id);
-    closeOverlay();
-    if (e.enabled === false) api.cmd('ext.enable', { id: e.id, on: true });
-    api.cmd('ext.popup', { id: e.id });
-  }
-
   // Description déclarative des réglages de chaque section.
   function sectionItems(id) {
     const st = S();
@@ -1011,9 +994,13 @@
     const chromium = !!snap.chromium;
     switch (id) {
       case 'ia': return [
-        ...AI_EXTENSIONS.map((x) => ({ type: 'aiext', ai: x, name: x.key, label: x.name })),
-        { type: 'choice', set: 'ai', name: 'questions_rapides', label: 'Questions rapides', help: 'Tape « ? » suivi de ta question dans la barre d’adresse : la réponse s’ouvre dans un nouvel onglet.',
+        { type: 'choice', set: 'ai', name: 'questions_rapides', label: 'Assistant et recherches IA', help: 'Ctrl+E ouvre le panneau. Une question précédée de ? ou validée avec Maj+Entrée s’ouvre dans un onglet. Le service choisi reçoit ta requête.',
           options: Object.fromEntries(Object.entries(AI_PROVIDERS).map(([k, v]) => [k, opt(k, v.label, 'par ' + v.by, { logo: true })])) },
+        { type: 'actions', help: 'Accès direct depuis la palette et le nouvel onglet avec !p, !gpt, !brave ou !google suivi de ta question.', items: [
+          { label: 'Journal des accès', cmd: 'acces', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
+          { label: 'Ouvrir le panneau IA', cmd: 'ia', run: () => api.cmd('ai.toggle') },
+          { label: 'Ouvrir dans un onglet', cmd: 'ia-onglet', run: () => api.cmd('ai.ask', '') },
+        ] },
       ];
       case 'recherche': return [
         { type: 'choice', set: 'browserLanguage', name: 'langue', label: 'Langue du navigateur',
@@ -1024,9 +1011,9 @@
             nl: opt('neerlandais', 'Nederlands', 'Nederland'), ar: opt('arabe', 'العربية', 'Arabe') } },
         { type: 'choice', set: 'searchEngine', name: 'moteur', label: 'Moteur de recherche', help: 'Utilisé depuis la barre d’adresse et la page Nouvel onglet.',
           options: Object.fromEntries(Object.entries(SEARCH_ENGINES).map(([k, v]) => [k, opt(k, v.label, v.note, { logo: true })])) },
-        st.searchEngine === 'comet' ? { type: 'choice', set: 'searchEngine2', name: 'second_choix', label: 'Second choix',
-          help: 'Perplexity répond avec l’IA. Quand tu veux plutôt une liste de sites classique, ce moteur est proposé juste en dessous dans la barre d’adresse (Ctrl+Entrée), sur la page Nouvel onglet et au clic droit.',
-          options: Object.fromEntries(Object.entries(SEARCH_ENGINES).filter(([k]) => k !== 'comet').map(([k, v]) => [k, opt(k, v.label, v.note, { logo: true })])) } : null,
+        SEARCH_ENGINES[st.searchEngine]?.shortcut ? { type: 'choice', set: 'searchEngine2', name: 'second_choix', label: 'Second choix',
+          help: 'Ctrl+Entrée lance une recherche classique depuis la palette ou le nouvel onglet.',
+          options: Object.fromEntries(Object.entries(SEARCH_ENGINES).filter(([, v]) => !v.shortcut).map(([k, v]) => [k, opt(k, v.label, v.note, { logo: true })])) } : null,
         { type: 'customengine', name: 'moteur_perso', label: 'Ton propre moteur', help: 'Une adresse de recherche avec %s à la place des mots cherchés, par exemple https://www.qwant.com/?q=%s ou https://github.com/search?q=%s. Il apparaît ensuite dans la liste au-dessus.' },
         chromium ? null : { type: 'info', name: 'comet', label: 'Application Comet', value: snap.cometAvailable ? 'Installée' : 'Non installée',
           help: snap.cometAvailable ? 'Clic droit sur une page ou un lien → « Ouvrir dans Comet ».' : 'Installe Comet pour pouvoir y ouvrir une page en un clic.' },
@@ -1057,6 +1044,10 @@
         { type: 'info', name: 'gestionnaire', label: 'Gestionnaire de mots de passe', value: 'Intégré',
           help: 'Tes identifiants sont rangés dans ton profil, chiffrés sur ton ordinateur (about:logins). Ceux de ton ancien coffre PouleyPwolu y sont importés au passage au nouveau moteur.' },
         { type: 'actions', items: [
+          { label: 'Journal des accès', cmd: 'acces', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
+          { label: 'Bitwarden', cmd: 'bitwarden', run: () => api.cmd('tab.new', { url: 'https://addons.mozilla.org/firefox/addon/bitwarden-password-manager/' }) },
+          { label: '1Password', cmd: '1password', run: () => api.cmd('tab.new', { url: 'https://addons.mozilla.org/firefox/addon/1password-x-password-manager/' }) },
+          { label: 'Proton Pass', cmd: 'proton-pass', run: () => api.cmd('tab.new', { url: 'https://addons.mozilla.org/firefox/addon/proton-pass/' }) },
           { label: 'Ouvrir mes mots de passe', cmd: 'coffre', run: () => { api.cmd('tab.new', { url: 'chrome://password-manager/passwords' }); } },
           { label: 'Vérifier mes mots de passe', cmd: 'coffre --verifier', run: () => { api.cmd('tab.new', { url: 'chrome://password-manager/checkup' }); } },
           { label: 'Importer un fichier CSV', cmd: 'coffre --importer', run: () => { api.cmd('tab.new', { url: 'chrome://password-manager/settings' }); } },
@@ -1097,6 +1088,8 @@
       case 'son': return [
         { type: 'bool', set: 'notifSound', name: 'cri_de_poule', label: 'Cri de poule', help: 'Joue un cri de poule pour les alertes, les téléchargements terminés et les notifications des sites.' },
         { type: 'range', set: 'notifVolume', name: 'volume', label: 'Volume', help: '', def: 0.6 },
+        { type: 'bool', set: 'autoPip', name: 'video_flottante', label: 'Vidéo flottante automatique', help: 'Détache la vidéo en lecture quand tu changes d’onglet et la remet dans la page à ton retour, sur les sites compatibles.' },
+        { type: 'bool', set: 'compactLinks', name: 'liens_externes', label: 'Liens externes en petite fenêtre', help: 'Quand le navigateur est ouvert, affiche les liens reçus des autres applications dans une fenêtre séparée.' },
         { type: 'bool', set: 'mediaPlayer', name: 'mini_lecteur', label: 'Mini-lecteur de musique', help: 'Affiche le morceau en cours (YouTube, YouTube Music, SoundCloud…) avec lecture / pause / suivant, dans la barre.' },
         { type: 'bool', set: 'mediaSystem', name: 'musique_windows', label: 'Piloter la musique des applications (Spotify…)', help: 'Affiche et contrôle aussi Spotify ou une autre application qui joue de la musique sur Windows. Spotify Web ne peut pas jouer dans PouleyPwolu (protection DRM) : utilise l’application Spotify.' },
         { type: 'actions', help: 'Écouter :', items: [['cot', 'Cot'], ['alerte', 'Alerte'], ['oeuf', 'Téléchargement'], ['notif', 'Notification']].map(([k, l]) => ({ label: '▶ ' + l, run: () => window.PouleySound.play(k, st.notifVolume ?? 0.6) })) },
@@ -1301,7 +1294,7 @@
           h('div', { class: 'set-txt' }, h('b', null, it.label), it.help ? h('p', null, it.help) : null),
           h('div', { class: 'set-cards' }, ...Object.entries(it.options).map(([k, o]) => h('button', {
             class: 'set-card' + (st[it.set] === k ? ' on' : ''), onclick: () => set(k),
-          }, o.logo && B.LOGOS[k] ? logo(k, 'set-logo') : null, h('span', null, h('b', null, o.label), o.note ? h('small', null, o.note) : null),
+          }, o.logo && B.LOGOS[SEARCH_ENGINES[k]?.logo || k] ? logo(k, 'set-logo') : null, h('span', null, h('b', null, o.label), o.note ? h('small', null, o.note) : null),
           h('i', { class: 'set-radio' })))));
       case 'bool':
         return head(h('button', { class: 'set-switch' + (st[it.set] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!st[it.set]), onclick: () => set(!st[it.set]) }, h('i')));
@@ -1390,18 +1383,6 @@
             h('button', { class: 'btn nads', onclick: go }, 'Chercher'),
             h('button', { class: 'btn', onclick: () => { closeOverlay(); api.cmd('tab.new', { url: 'https://addons.mozilla.org/fr/firefox/extensions/' }); } }, 'Parcourir les extensions')));
       }
-      case 'aiext': {
-        const x = it.ai;
-        const e = aiExtOf(x);
-        return h('div', { class: 'set-ext' + (e ? ' on' : '') },
-          e && e.icon ? h('img', { class: 'set-ext-ic', src: e.icon, alt: '' }) : h('span', { class: 'set-ext-ic' }, logo(x.logo)),
-          h('div', { class: 'set-txt' },
-            h('div', { class: 'set-ext-title' }, h('b', null, x.name), h('span', { class: 'set-ext-ver' }, 'par ' + x.by)),
-            h('p', null, x.desc),
-            h('span', { class: 'set-ext-status' }, e ? 'Installée' + (e.enabled === false ? ' · désactivée' : '') : 'Pas encore installée'),
-            h('div', { class: 'set-actions ext-card-actions' },
-              h('button', { class: 'btn nads', onclick: () => aiExtRun(x) }, e ? 'Ouvrir le panneau' : 'Installer'))));
-      }
       case 'userext': {
         const e = it.ext;
         const on = e.enabled !== false && e.available;
@@ -1457,7 +1438,7 @@
         value = h('span', { class: 'tk-choices' }, ...Object.entries(it.options).map(([k, o], i) => [
           i ? tk('pn', ' | ') : null,
           h('button', { class: 'tk-choice' + (st[it.set] === k ? ' on' : ''), title: o.label, onclick: () => set(it.set, k) },
-            o.logo && B.LOGOS[k] ? logo(k, 'tk-logo') : null, tk('st', '"' + o.code + '"')),
+            o.logo && B.LOGOS[SEARCH_ENGINES[k]?.logo || k] ? logo(k, 'tk-logo') : null, tk('st', '"' + o.code + '"')),
         ]));
       } else if (it.type === 'bool') {
         const v = !!st[it.set];
@@ -1489,11 +1470,6 @@
         const v = it.ext.enabled !== false;
         value = h('button', { class: 'tk-bool' + (v ? ' on' : ''), onclick: () => api.cmd('ext.enable', { id: it.ext.id, on: !v }) }, h('i'), tk('kw', String(v)));
         lines.push({ name: it.name, value, comment: it.ext.name + ' ' + (it.ext.version || '') + ' (Chrome Web Store)' });
-        continue;
-      } else if (it.type === 'aiext') {
-        const e = aiExtOf(it.ai);
-        lines.push({ raw: h('span', { class: 'tk-cmd' }, tk('pn', '$ '), tk('fn', 'pouley'), ' ', tk('st', e ? 'ia --ouvrir ' + it.ai.key : 'extension --ajouter ' + it.ai.key), '  ',
-          h('button', { class: 'tk-lens', onclick: () => aiExtRun(it.ai) }, '▶ Exécuter')) });
         continue;
       } else if (it.type === 'extadd') {
         lines.push({ raw: h('span', { class: 'tk-cmd' }, tk('pn', '$ '), tk('fn', 'pouley'), ' ', tk('st', 'extension --ajouter <lien du Chrome Web Store>'), '  ',
@@ -2397,21 +2373,6 @@
   function renderStoreBanner() {
     const stale = $('#banners .cws-banner');
     if (stale) { stale.remove(); scheduleLayout(); }
-    return;
-    // eslint-disable-next-line no-unreachable
-    const cur = current();
-    const m = cur && /^https:\/\/chromewebstore\.google\.com\/detail\/(?:[^/]+\/)?([a-p]{32})/.exec(cur.rec.url || '');
-    const old = $('#banners .cws-banner');
-    const id = m && m[1];
-    if (old && old.dataset.id === id) return;
-    if (old) { old.remove(); scheduleLayout(); }
-    if (!id) return;
-    const installed = (snap.userExtensions || []).some((e) => e.id === id);
-    $('#banners').append(h('div', { class: 'banner cws-banner', 'data-id': id },
-      h('span', { class: 'v-banner-ic', html: I.svg('extension') }),
-      h('div', { class: 'grow' }, installed ? 'Cette extension est déjà dans PouleyPwolu.' : 'Le bouton « Ajouter à Chrome » ne marche pas ici : PouleyPwolu peut l’installer pour toi.'),
-      h('button', { class: 'btn primary', onclick: () => installExtension(id) }, installed ? 'Mettre à jour' : 'Ajouter à PouleyPwolu')));
-    scheduleLayout();
   }
 
   // ───────────────────────────────────────────── recherche dans la page
@@ -2589,7 +2550,7 @@
     api.cmd(cur && rtOf(cur.rec.id).loading ? 'tab.stop' : 'tab.reload');
   };
   $('#urlbox').onclick = () => openPalette(snap.currentTabId ? 'edit' : 'new');
-  $('#btn-newtab').onclick = () => openPalette('new');
+  $('#btn-newtab').onclick = () => api.cmd('tab.new', { url: 'pouley://newtab' });
   $('#btn-all-tabs').onclick = () => api.cmd('tab.listMenu');
   $('#btn-pinned').onclick = () => api.cmd('tab.pinnedMenu');
 

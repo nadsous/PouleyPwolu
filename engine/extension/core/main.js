@@ -766,6 +766,8 @@ export const commands = {
         ...(groupsOf(f.poulailler).length ? [{ type: 'separator' }, ...groupsOf(f.poulailler).map((g) => ({ label: '🥚  ' + g.name, type: 'checkbox', checked: f.rec.groupId === g.id, click: () => setTabGroup(id, g.id) }))] : []),
         ...(f.rec.groupId ? [{ type: 'separator' }, { label: 'Retirer du groupe', click: () => setTabGroup(id, null) }] : []),
       ] } : null,
+      snapshotExtra.split && !snapshotExtra.split.c && ![snapshotExtra.split.a, snapshotExtra.split.b].includes(id)
+        ? { label: 'Ajouter une troisième colonne', click: () => commands['split.addThird'](id) } : null,
       { label: 'Dupliquer', click: () => commands['tab.duplicate'](id) },
       { label: 'Copier l’adresse', click: () => sendUi('clipboard', f.rec.url) },
       awake ? { label: rt.muted ? 'Réactiver le son' : 'Couper le son', click: () => commands['tab.mute'](id) } : null,
@@ -960,8 +962,9 @@ export const commands = {
   'ai.ask': (prompt) => openTab({ url: askUrl(String(prompt || '')) }),
   'ai.askPage': () => {
     const f = currentTabId && findTab(currentTabId);
-    const url = f && /^https?:/.test(f.rec.url) ? f.rec.url : null;
-    openTab({ url: askUrl(url ? `Résume et analyse cette page en français : ${url}` : '') });
+    const url = f && self.PouleyConfig.shareablePage(f.rec.url);
+    if (!url) return sendUi('toast', { text: 'Cette adresse est privée ou incompatible avec le résumé.' });
+    openTab({ url: askUrl(`Résume et analyse cette page en français : ${url}`) });
   },
   'ui.page': ({ name, arg } = {}) => {
     const page = UI_PAGES[name];
@@ -976,7 +979,7 @@ export const commands = {
 // ─────────────────────────────────────────────────────────────────────────────
 // Extensions d'addons.mozilla.org (core/extensions.js)
 
-let userExtensions = [];
+export let userExtensions = [];
 // Badges des boutons d'extensions (core/features.js) : id -> { text, color, title }.
 export const extBadges = new Map();
 async function refreshExtensions() {
@@ -1095,7 +1098,7 @@ chrome.tabs.onUpdated.addListener(async (chromeId, change, tab) => {
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   const w = await chrome.windows.get(windowId).catch(() => null);
-  if (w && w.type === 'normal' && !floatWindows.ids.has(windowId)) { mainWindowId = windowId; persistBindings(); }
+  if (w && w.type === 'normal' && !w.incognito && !floatWindows.ids.has(windowId)) { mainWindowId = windowId; persistBindings(); }
 });
 
 // Bouclier et cookies tiers, d'après les réglages.
@@ -1119,7 +1122,12 @@ export async function applyPrivacy() {
 async function start() {
   await store.load();
   // Premier démarrage après la version Electron : ses poulaillers et favoris arrivent.
-  const oldExtensions = await importMigration(store).catch((err) => { console.error('[migration]', err); return null; });
+  const isolated = await chrome.pouleyPrivate.isMcpSession();
+  if (isolated) {
+    store.state.onboarded = true;
+    Object.assign(S(), { autoUpdate: false, defaultAsked: true, mediaPlayer: false, focusEnabled: false });
+  }
+  const oldExtensions = isolated ? null : await importMigration(store).catch((err) => { console.error('[migration]', err); return null; });
   const sess = await chrome.storage.session.get(['bindings', 'currentTabId', 'mainWindowId']);
   const open = new Map((await chrome.tabs.query({})).map((t) => [t.id, t]));
   // Le service worker a été mis en sommeil : on retrouve les liens.

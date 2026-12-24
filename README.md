@@ -4,13 +4,13 @@
 
 # PouleyPwolu
 
-**Navigateur web léger et privé pour Windows, basé sur Chromium.**<br>
+**Navigateur web léger et privé pour Windows x64, basé sur Gecko.**<br>
 Zéro télémétrie, bloqueur de traqueurs, poulaillers façon Arc, détecteur d'IA, coffre à mots de passe chiffré.
 
 [![Dernière version](https://img.shields.io/github/v/release/nadsous/PouleyPwolu?label=version&color=FFE100&labelColor=111113)](https://github.com/nadsous/PouleyPwolu/releases/latest)
 [![Téléchargements](https://img.shields.io/github/downloads/nadsous/PouleyPwolu/total?label=t%C3%A9l%C3%A9chargements&color=1565D8&labelColor=111113)](https://github.com/nadsous/PouleyPwolu/releases)
 [![Windows 10 et 11](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-3BB273?labelColor=111113&logo=windows)](https://github.com/nadsous/PouleyPwolu/releases/latest)
-[![Basé sur Chromium](https://img.shields.io/badge/moteur-Chromium-EF3E36?labelColor=111113&logo=googlechrome&logoColor=white)](#mises-à-jour)
+[![Basé sur Gecko](https://img.shields.io/badge/moteur-Gecko-EF3E36?labelColor=111113&logo=firefox&logoColor=white)](#mises-à-jour)
 [![Gratuit](https://img.shields.io/badge/licence-gratuit-A66CFF?labelColor=111113)](legal/LICENSE.txt)
 
 ### [⬇ Télécharger PouleyPwolu pour Windows](https://github.com/nadsous/PouleyPwolu/releases/latest)
@@ -25,17 +25,14 @@ Zéro télémétrie, bloqueur de traqueurs, poulaillers façon Arc, détecteur d
 - 🐔 **Les poulaillers**, comme les Spaces d'Arc : un pour le perso, un pour le travail, chacun avec sa couleur. Une seule connexion (Proton, Google…) partagée entre tous, ou isolée si tu préfères.
 - 🔍 **Un inspecteur de sites** : ce que la page récupère sur toi (note de A à F), ses technos avec leur logo, sa charte graphique.
 - 🤖 **Un détecteur d'IA** : repère les images générées par IA (C2PA, IPTC, Stable Diffusion, Midjourney…) et les textes qui sentent ChatGPT, sans rien envoyer sur Internet.
-- 🔐 **Un coffre à mots de passe chiffré**, avec Windows Hello. Les extensions du Chrome Web Store fonctionnent (Proton Pass, Bitwarden, uBlock Origin Lite…).
+- 🔐 **Un gestionnaire de mots de passe intégré** et le choix d’extensions sur [Mozilla Add-ons](https://addons.mozilla.org/fr/firefox/).
 - ✏️ **Un stylo** pour écrire sur n'importe quelle page, puis capturer l'écran.
 - 🍗 **Plumes et tenders** : un compteur de productivité. Moins de tenders (TikTok, Twitch…), plus de plumes.
 - 🪶 **Léger** : les onglets inutilisés s'endorment, l'interface est en JavaScript natif, sans framework.
 
-> **En chantier : PouleyPwolu quitte Electron pour devenir un vrai navigateur, construit sur
-> le moteur de Firefox.** Mêmes fonctions, moins de mémoire, aucune collecte, les extensions
-> de addons.mozilla.org, puis une fenêtre Tor, macOS et Linux. Le moteur se prépare dans
-> `engine/` et `scripts/` : voir [docs/moteur-gecko.md](docs/moteur-gecko.md). La version
-> Electron actuelle reste celle qu'on télécharge jusqu'à la migration, qui se fera par une
-> mise à jour automatique.
+**Édition Gecko 0.3.2** · [Barre et raccourcis Firefox](docs/moteur-gecko.md#barre-et-assistants-ia) · [Connecter un assistant IA par MCP](docs/mcp.md)
+
+Ctrl+T ouvre le nouvel onglet. Ctrl+E affiche le panneau IA. Dans le champ de recherche, essaie `!p` pour Perplexity, `!gpt` pour ChatGPT Search, `!brave` pour Ask Brave ou `!google` pour le mode IA de Google, suivi de ta question. La requête est envoyée au service choisi.
 
 ## Captures d'écran
 
@@ -56,13 +53,19 @@ Zéro télémétrie, bloqueur de traqueurs, poulaillers façon Arc, détecteur d
 
 ## In English
 
-**PouleyPwolu is a lightweight, privacy-first web browser for Windows, built on Chromium (Electron).** No telemetry, no account, no tracking. It blocks about 200 trackers and third-party cookies, forces HTTPS, and warns you when a site fingerprints you. It brings **Arc-style spaces** ("poulaillers"), a **site inspector** (privacy grade, tech stack detection like Wappalyzer, color palette), a local **AI content detector** for images (C2PA, IPTC, Stable Diffusion metadata) and text, an encrypted **password manager** with Windows Hello, **Chrome Web Store extensions** support, a **pen tool** to annotate any page and take screenshots, and a playful **productivity counter**. The interface is in French. Free to use (proprietary freeware).
+**PouleyPwolu is a Gecko-based browser for Windows x64.** The French interface includes workspaces, split views, Firefox extensions, AI search shortcuts and an optional [local MCP server](docs/mcp.md) with a separate browser profile.
 
 ## Licence
 
 Logiciel propriétaire gratuit : voir [`legal/LICENSE.txt`](legal/LICENSE.txt) et la section [Distribuer PouleyPwolu](#distribuer-pouleypwolu).
 
 ## Lancer depuis le code
+
+Pour compiler et tester la version distribuée, suis [le guide du moteur Gecko](docs/moteur-gecko.md).
+
+## Ancienne version Electron
+
+Les commandes npm, fonctions, raccourcis et instructions de publication qui suivent concernent la branche historique de l’application et la migration vers Gecko.
 
 
 ```bash

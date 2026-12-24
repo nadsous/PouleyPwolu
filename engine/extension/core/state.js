@@ -6,8 +6,8 @@ export const DEFAULT_STATE = {
   version: 2,
   onboarded: false,
   settings: {
-    ai: 'claude', // claude | chatgpt | comet
-    searchEngine: 'duckduckgo', // comet | duckduckgo | brave | startpage | google
+    ai: 'claude',
+    searchEngine: 'duckduckgo',
     searchEngine2: 'duckduckgo',
     sidebarPosition: 'left',
     sidebarAutoHide: false,
@@ -21,6 +21,8 @@ export const DEFAULT_STATE = {
     windowMaterial: 'acrylic',
     chromeOpacity: 0.55,
     extNadspdf: true,
+    autoPip: false,
+    compactLinks: false,
     mediaPlayer: true,
     mediaSystem: true,
     favHoverPreview: true,

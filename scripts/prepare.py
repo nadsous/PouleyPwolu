@@ -31,6 +31,7 @@ WORK = Path(os.environ.get('POULEY_WORK') or LOCK.get('work', r'C:\pwff'))
 ADDON_MOZBUILD = '''# Extension intégrée de PouleyPwolu (copiée par scripts/prepare.py).
 JAR_MANIFESTS += ["jar.mn"]
 DIRS += ["tor", "langues"]
+FINAL_TARGET_FILES += ["pouleypwolu-mcp.mjs"]
 '''
 ADDON_JAR = '''browser.jar:
     builtin-addons/pouleypwolu/ (extension/**)
@@ -71,6 +72,14 @@ def install_addon(src):
     if (dest / 'extension').exists():
         shutil.rmtree(dest / 'extension')
     shutil.copytree(ENGINE / 'extension', dest / 'extension', ignore=shutil.ignore_patterns('*.md', '.DS_Store'))
+    shutil.copyfile(ENGINE / 'pouleypwolu-mcp.mjs', dest / 'pouleypwolu-mcp.mjs')
+    manifest = src / 'browser' / 'installer' / 'package-manifest.in'
+    packages = manifest.read_text(encoding='utf-8')
+    if '@BINPATH@/pouleypwolu-mcp.mjs' not in packages:
+        if PACKAGE_ANCHOR not in packages:
+            raise SystemExit('package-manifest.in : repère introuvable pour ajouter MCP')
+        manifest.write_text(packages.replace(PACKAGE_ANCHOR, PACKAGE_ANCHOR + '@BINPATH@/pouleypwolu-mcp.mjs\n', 1),
+                            encoding='utf-8', newline='\n')
     (dest / 'moz.build').write_text(ADDON_MOZBUILD, encoding='utf-8', newline='\n')
     (dest / 'jar.mn').write_text(ADDON_JAR, encoding='utf-8', newline='\n')
     mb = src / 'browser' / 'extensions' / 'moz.build'

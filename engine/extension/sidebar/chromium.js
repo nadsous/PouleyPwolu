@@ -93,7 +93,7 @@
     const name = isBar && self.PouleyKeys && self.PouleyKeys.match(e);
     if (!name) return;
     e.preventDefault();
-    api.cmd(name === 'toggle-bar' ? 'bar.toggle' : 'shortcut.run', name);
+    if (!e.repeat) api.cmd('shortcut.run', name);
   });
 
   // Aperçu d'un favori : il se ferme quand la souris va ailleurs dans la barre ou clique.
@@ -104,12 +104,6 @@
       if (favPeek && !(e.target.closest && e.target.closest('.fav'))) api.cmd('fav.unpeek');
     });
     document.addEventListener('pointerdown', () => { if (favPeek) api.cmd('fav.unpeek'); }, true);
-  }
-
-  // Barre ouverte au survol du bord : elle se referme quand la souris la quitte.
-  if (isBar) {
-    document.documentElement.addEventListener('mouseleave', () => api.cmd('bar.leave'));
-    document.documentElement.addEventListener('mouseenter', () => api.cmd('bar.enter'));
   }
 
   // Bord de la barre : glisser pour l'élargir ou la rétrécir, jusqu'au bord pour la masquer.

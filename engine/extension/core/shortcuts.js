@@ -1,5 +1,5 @@
-// Raccourcis clavier de la version Electron, dans Chromium. Les pages les relaient
-// (content/raccourcis.js), la barre aussi (sidebar/chromium.js) :
+// Commandes de Gecko (experiments/parent.js) et raccourcis relayés par les pages
+// (content/raccourcis.js) et la barre (sidebar/chromium.js).
 //   Ctrl+L, Alt+D, F6   modifier l'adresse          Ctrl+K        rechercher / ouvrir
 //   Ctrl+Maj+K          côte à côte                 Ctrl+Maj+P    superposition
 //   Ctrl+E              assistant IA                Ctrl+,        paramètres
@@ -33,6 +33,8 @@ function cyclePoulailler(dir) {
 }
 
 const ACTIONS = {
+  'toggle-bar': () => commands['bar.toggle'](),
+  'panel-changed': () => commands['ext.panelRefresh'](),
   'edit-url': () => palette('edit'),
   'new-tab': () => palette('new'),
   split: () => (snapshotExtra.split ? commands['split.end']() : palette('split')),
@@ -57,6 +59,7 @@ export async function runShortcut(name) {
   if (ACTIONS[name]) await ACTIONS[name]();
 }
 
+chrome.pouleyPrivate.onBrowserCommand.addListener(runShortcut);
 commands['shortcut.run'] = (name) => runShortcut(name);
 
 // Fenêtre Tor : la page d'avertissement tant qu'elle n'a pas été lue, puis directement.

@@ -1,7 +1,7 @@
 // PouleyPwolu sur le moteur Gecko (Firefox) : ce que l'extension attendait de Chromium.
 // Importé en premier par background.js, avant tous les autres modules.
 //
-// - chrome.sidePanel, chrome.system.memory et chrome.contentSettings n'existent pas dans
+// - chrome.system.memory et chrome.contentSettings n'existent pas dans
 //   Firefox : on les recrée par-dessus l'API privée chrome.pouleyPrivate
 //   (experiments/parent.js), avec les seules fonctions dont l'extension se sert.
 // - Les pages internes de Chromium (chrome://extensions…) ont leur équivalent Firefox
@@ -65,15 +65,6 @@ export const isNativeNewTab = (url) => /^(chrome:\/\/(newtab|new-tab-page)\/|abo
 if (P) {
   // Accès aux sites (Manifest V3) et barre PouleyPwolu dans chaque fenêtre.
   P.init().then(() => console.log('[PouleyPwolu] init ok'), (err) => console.error('[PouleyPwolu] init', err && err.message || err));
-
-  // Panneau latéral de Chromium = barre latérale de Firefox (sidebar_action).
-  if (!chrome.sidePanel) {
-    chrome.sidePanel = {
-      setPanelBehavior: async () => {},
-      open: ({ windowId } = {}) => P.setSidebar(windowId ?? null, true),
-      close: ({ windowId } = {}) => P.setSidebar(windowId ?? null, false),
-    };
-  }
 
   if (!chrome.system) chrome.system = {};
   if (!chrome.system.memory) chrome.system.memory = { getInfo: () => P.getMemoryInfo() };

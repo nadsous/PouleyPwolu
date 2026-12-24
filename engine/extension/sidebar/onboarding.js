@@ -9,7 +9,7 @@
   const { SEARCH_ENGINES, AI_PROVIDERS, POULAILLER_COLORS } = window.PouleyConfig;
   const I = window.PouleyIcons;
   const B = window.PouleyBrands;
-  const logoHtml = (k) => (B && B.LOGOS[k] ? B.svg(k) : '');
+  const logoHtml = (k) => B ? B.svg(SEARCH_ENGINES[k]?.logo || k) : '';
   const POULAILLER_ICONS = I.POULAILLER_ICONS;
 
   function h(tag, attrs, ...children) {
@@ -384,7 +384,7 @@
       const p = h('p', { class: 'ob-text' });
       panel.classList.add('wide');
       panel.append(p, cards(SEARCH_ENGINES, 'searchEngine'),
-        h('p', { class: 'ob-hint' }, '« Comet » lance tes recherches sur Perplexity, comme dans le navigateur Comet, avec un moteur classique en second choix (Ctrl+Entrée, à régler dans les Paramètres).' + (opts.cometAvailable ? ' Comet est installé : tu pourras aussi ouvrir n’importe quelle page dedans via clic droit.' : '')),
+        h('p', { class: 'ob-hint' }, 'Avec un moteur IA, Ctrl+Entrée permet de choisir une recherche classique.' + (opts.cometAvailable ? ' Comet est installé : tu pourras aussi ouvrir n’importe quelle page dedans via clic droit.' : '')),
         nav().el);
       typewrite(p, 'Et pour picorer les meilleures graines du web, quel moteur de recherche ?');
     }

@@ -2,7 +2,26 @@
   {
     "namespace": "pouleyPrivate",
     "description": "API privée de PouleyPwolu, réservée à son extension intégrée (moteur Gecko).",
+    "events": [{
+      "name": "onBrowserCommand",
+      "type": "function",
+      "parameters": [{ "name": "name", "type": "string" }]
+    }],
     "functions": [
+      {
+        "name": "toggleAssistant",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "windowId", "type": "integer" }, { "name": "url", "type": "string" }]
+      },
+      {
+        "name": "setBrowsingOptions",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "autoPip", "type": "boolean" }, { "name": "compactLinks", "type": "boolean" }]
+      },
+      { "name": "getAccessLog", "type": "function", "async": true, "parameters": [] },
+      { "name": "isMcpSession", "type": "function", "async": true, "parameters": [] },
       {
         "name": "init",
         "type": "function",
@@ -197,7 +216,7 @@
       {
         "name": "createSplit",
         "type": "function",
-        "description": "Met deux onglets côte à côte (vue partagée de Firefox). Renvoie l'id de la vue.",
+        "description": "Met deux ou trois onglets côte à côte (vue partagée de Firefox). Renvoie l'id de la vue.",
         "async": true,
         "parameters": [{ "name": "tabIds", "type": "array", "items": { "type": "integer" } }]
       },

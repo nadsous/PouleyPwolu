@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PouleyPwolu",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Poulaillers, bouclier, inspecteur, détecteur d'IA, stylo, plumes et tenders.",
   "browser_specific_settings": {
     "gecko": {
@@ -14,15 +14,6 @@
       "background.js"
     ],
     "type": "module"
-  },
-  "sidebar_action": {
-    "default_panel": "sidebar/index.html",
-    "default_title": "PouleyPwolu",
-    "default_icon": {
-      "16": "icons/16.png",
-      "48": "icons/48.png"
-    },
-    "open_at_install": true
   },
   "action": {
     "default_title": "PouleyPwolu"
