@@ -4,82 +4,113 @@
 
 From the Gecko 0.3.2 release for Windows, PouleyPwolu ships an [MCP server over stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). The AI client launches it with Node.js 22.4 or later. Everyday browsing starts no MCP service and does not need Node.js. This page covers the first connection with Codex and Claude Code; the [French guide](mcp.md) is the full reference.
 
-The MCP session uses a **separate profile** from your everyday browsing: your main tabs, history, and sign-ins are not shared with the assistant by default.
+The MCP session uses a **separate profile** from your everyday browsing: your main tabs, history, and sign-ins are not shared with the assistant by default. Sharing a project brief is a separate, explicit step: see [Sharing a brief](#sharing-a-brief).
+
+## Before you start
+
+- Install PouleyPwolu (Gecko 0.3.2 or later) and note the folder that contains `pouleypwolu.exe`. The `pouleypwolu-mcp.mjs` script sits next to it; a standard installation places it at `%LOCALAPPDATA%\PouleyPwolu\Navigateur\pouleypwolu-mcp.mjs`.
+- Install Node.js 22.4 or later and make sure `node` is on your `PATH` (`node --version`).
+- In PouleyPwolu, the **Connecter un agent** button (new tab, top right) shows the exact commands for your installation: prefer those over the examples below if the paths differ.
+- Check that the script runs on its own: `node "C:\path\to\pouleypwolu-mcp.mjs" --help` should print the usage text. The help output is currently in French; the option names are the same.
+
+By default the session runs in the background, with no window shown, and clicking and typing are not available. Two options, added after the script path, change that:
+
+- `--visible` shows the browser window, with pause and stop controls. Reading stays available.
+- `--interact` shows the window and adds clicking and typing (`browser_click`, `browser_fill`). Each click or entry must be authorized in the browser banner, within 30 seconds; without an answer, or if you refuse, the assistant receives an error and makes no further attempt.
+
+## Codex
+
+In PowerShell, set `$script` to your installation (the standard path is shown), then register the server:
+
+```powershell
+$script = Join-Path $env:LOCALAPPDATA "PouleyPwolu\Navigateur\pouleypwolu-mcp.mjs"
+codex mcp add pouleypwolu -- node $script --client codex
+```
+
+Add `--visible` or `--interact` after `--client codex` if you want to see the window or allow clicking and typing. Start a new Codex session so it picks up the new server, then ask it to list its tools: `browser_navigate`, `browser_read`, and the other `browser_*` tools should appear.
+
+## Claude Code
+
+In PowerShell, with the same `$script` variable:
+
+```powershell
+$script = Join-Path $env:LOCALAPPDATA "PouleyPwolu\Navigateur\pouleypwolu-mcp.mjs"
+claude mcp add --scope user pouleypwolu -- node $script --client claude
+```
+
+Add `--visible` or `--interact` after `--client claude` if you want to see the window or allow clicking and typing. Start a new Claude Code session, then run `/mcp` to confirm the `pouleypwolu` server is connected.
 
 ## Configuration
 
-In a client that accepts the `mcpServers` key, add the following entry, replacing the path with the file located next to `pouleypwolu.exe` in your installation or extracted ZIP:
+In a client that accepts the `mcpServers` key, add the following entry, replacing the path with the file's location on your computer (standard installation shown):
 
 ```json
 {
   "mcpServers": {
     "pouleypwolu": {
       "command": "node",
-      "args": ["C:/Applications/PouleyPwolu/pouleypwolu-mcp.mjs"]
+      "args": [
+        "C:\\Users\\you\\AppData\\Local\\PouleyPwolu\\Navigateur\\pouleypwolu-mcp.mjs",
+        "--client",
+        "codex"
+      ]
     }
   }
 }
 ```
 
-In a client that asks for the fields separately, choose the stdio transport, the `node` command, and the absolute path of the script as the only argument.
+Use `--client claude` instead for Claude Code. Add `"--visible"` or `"--interact"` to `args` if you want to see the window or allow clicking and typing; without them the session stays in the background and read-only. Restart the client after editing the configuration.
 
-From the browser folder, you can also generate the configuration or do a one-off read without an MCP client:
+## First task
+
+Ask the assistant to open a page and summarize it, for example: "Open https://example.com with PouleyPwolu and tell me what the page says." By default no window appears: the session runs in the background and the assistant reads the page for you. If you added `--visible`, a browser window with pause and stop controls should respond; if you added `--interact`, clicking and typing are also available, each action to be authorized in the banner within 30 seconds.
+
+A good second test is a small task on a public page, such as reading the headlines of a news site. Following a link or filling a search box needs `--interact`: without it, the click and typing tools are unavailable and the assistant can only navigate and read.
+
+## Sharing a brief
+
+The separate profile means the assistant does not see your everyday browsing. The `--client codex` and `--client claude` options serve a different purpose: explicitly sharing one project brief (a "fiche") from **Projets IA**, which works quite differently.
+
+1. In PouleyPwolu, open a new tab and go to **Projets IA**.
+2. Choose a brief and check its notes: they are what will be shared.
+3. Choose **Partager 1 h** (share for one hour) for the client you want, Codex or Claude Code. The assistant reads the brief with `browser_project`.
+
+Only that brief is shared: neither the previous answer nor your other projects. A new share replaces the previous one for that client.
+
+- **Expiry:** the server refuses the share after one hour, and the browser cleans it up at expiry or at the next startup.
+- **Revocation:** **Révoquer le partage** (revoke the share) deletes the shared copy, but it does not recall what the assistant has already read. Deleting the project is independent and does not revoke an ongoing share.
+- **Privacy limits:** the share is a plain-text file in `%LOCALAPPDATA%\PouleyPwolu\Partages`, readable by programs running under the same Windows account. `--client` only chooses a local location; it does not authenticate the software that reads it. A page can also display private data in its text, titles, or addresses, and the client may transmit what it reads to its provider: check the brief's notes before sharing.
+
+## Removing the connector
+
+To undo the setup and unregister the server:
 
 ```powershell
-node .\pouleypwolu-mcp.mjs --config
-node .\pouleypwolu-mcp.mjs --visible --profile recherche --config
-node .\pouleypwolu-mcp.mjs --read https://example.com/
+codex mcp remove pouleypwolu
+claude mcp remove --scope user pouleypwolu
 ```
 
-## First connection with Codex
-
-1. Make sure Node.js 22.4 or later is on your `PATH` (`node --version`).
-2. Register the server, replacing the path with your installation folder:
-
-   ```powershell
-   codex mcp add pouleypwolu -- node "C:\Applications\PouleyPwolu\pouleypwolu-mcp.mjs" --client codex
-   ```
-
-3. Restart Codex so it picks up the new server.
-4. Ask Codex to open a page in PouleyPwolu. A browser window using the separate MCP profile should respond.
-
-## First connection with Claude Code
-
-1. Make sure Node.js 22.4 or later is on your `PATH` (`node --version`).
-2. Register the server, replacing the path with your installation folder:
-
-   ```powershell
-   claude mcp add --scope user --transport stdio pouleypwolu -- node "C:\Applications\PouleyPwolu\pouleypwolu-mcp.mjs" --client claude
-   ```
-
-3. Restart Claude Code and run `/mcp` to check that `pouleypwolu` is connected.
-4. Ask Claude to open a page in PouleyPwolu to confirm the connection works end to end.
-
-## A first task to try
-
-A small read-only task is a good smoke test:
-
-> Open https://example.com/ in PouleyPwolu and tell me the page title.
-
-Then try a simple interaction, such as following a link or filling a search box on a site you are comfortable sharing with the assistant.
+Run the command for each client you registered it with. Removing the connector does not delete the separate MCP profile or any shared brief copy; revoke a share from **Projets IA** if one is still active.
 
 ## Available tools
 
-The server exposes tools to navigate and go back or forward, read the page and its links and elements, search within a page, click, type, press keys, scroll, take screenshots, inspect network activity, and manage tabs and windows in the MCP profile. Ask your assistant to list the server's tools for the exact set your version provides, and see the [French guide](mcp.md) for the full reference.
+- `browser_navigate`: open a URL in the MCP session's tab.
+- `browser_read`: read the current page as text.
+- `browser_screenshot`: capture the current page.
+- `browser_click`: click an element (requires `--interact`).
+- `browser_fill`: type into a form field (requires `--interact`).
+- `browser_project`: read the brief shared for this client (see [Sharing a brief](#sharing-a-brief)).
 
-> **Note:** not every tool has been tested with every client. If a tool misbehaves in Codex or Claude Code, please [file an issue](https://github.com/nadsous/PouleyPwolu/issues/new/choose) with the client name, the tool name, and what happened.
+Not every tool has been exercised with every client; if one behaves unexpectedly, say which client and version you used when reporting it.
 
 ## Troubleshooting
 
-- **The server does not show up in the client.** Check that the script path points to the `pouleypwolu-mcp.mjs` file next to `pouleypwolu.exe`, confirm `node --version` reports 22.4 or later, and fully restart the client after changing its configuration.
-- **The browser window does not open.** Start PouleyPwolu manually once to make sure it runs, then reconnect from the client. Adding `--visible` to the generated configuration can help you see what the MCP session is doing.
-- **The assistant is not signed in to a site.** That is expected: the MCP profile is separate from your everyday profile. Sign in inside the MCP window only if a task needs it, and only on sites you trust with the assistant.
-- **Clicks or typing miss their target.** Ask the assistant to read the page again before acting; the page may have changed since the last read.
-- **The connection drops.** Restart the client first: the client launches the MCP server, so a fresh client session starts a fresh server.
+- **The server does not start:** check `node --version` (22.4+) and that the script path exists. Run the script with `--help` in a terminal to see the error directly.
+- **The client does not see the tools:** start a new session after registering the server, and check the name is `pouleypwolu` in the client's MCP list.
+- **No window appears, or clicking and typing are unavailable:** that is the default. Add `--visible` to show the window, or `--interact` to also allow clicking and typing, then restart the client session.
+- **A page asks you to sign in:** the MCP profile is separate, so sign-ins from your everyday browsing are not reused. Sign in inside the MCP session only if you accept that the assistant can read what that account shows.
+- **The brief is not readable:** check that you shared it for the right client and that the one-hour share has not expired or been revoked.
 
 ## Privacy
 
-- Automation stays in the separate MCP profile; your main tabs, history, and sessions are not exposed by default.
-- Page content the assistant reads is processed by that assistant's provider under its own terms. Avoid asking it to open sensitive pages you do not want it to see.
-
-For the complete reference, see the [French MCP guide](mcp.md). Help keeping both versions in sync is welcome — see [CONTRIBUTING.md](../CONTRIBUTING.md#english).
+The assistant can read whatever the MCP session displays, and the client may transmit that content to its provider. Keep the separate profile for tasks you are comfortable sharing, and prefer public pages for your first tests. See also [Contributing in English](../CONTRIBUTING.md#english).
