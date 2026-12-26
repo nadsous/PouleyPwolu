@@ -1,5 +1,10 @@
 import { nestFor, readNest } from '../engine/extension/lib/nids.js';
 import test from 'node:test';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const require = createRequire(import.meta.url);
+const { addressInput, keywordSearch } = require('../engine/extension/lib/config.js');
 import { start, tick, field, gather } from '../engine/extension/lib/glace.js';
 import assert from 'node:assert/strict';
 import { pressure, idleMinutes, candidates } from '../engine/extension/core/memory.js';
@@ -222,4 +227,53 @@ test('Le Nid des discussions garde le fil ouvert et écarte doublons et liens ex
   assert.equal(opened, origin + '/chat/b');
   window.top = {};
   assert.equal(readNest(origin, 'chat', 5), null);
+});
+
+
+test('Les adresses reconnues sont partagées par la barre et le nouvel onglet', () => {
+  for (const [input, expected] of [
+    ['https://example.com/page', 'https://example.com/page'],
+    ['http://example.com', 'http://example.com'],
+    ['example.com', 'https://example.com'],
+    ['fr.wikipedia.org/wiki/Poule', 'https://fr.wikipedia.org/wiki/Poule'],
+    ['localhost:3000', 'http://localhost:3000'],
+    ['192.168.1.1:8080', 'http://192.168.1.1:8080'],
+    ['poule rousse', null], ["c'est quoi example.com", null],
+    ['javascript:alert(1)', null], ['data:text/plain,x', null], ['vbscript:foo', null],
+  ]) assert.equal(addressInput(input), expected, input);
+  assert.equal(keywordSearch('gh poule').target, 'https://github.com/search?q=poule&type=repositories');
+});
+
+
+test('Le formulaire Nouvel onglet ouvre une adresse et garde les autres actions', async () => {
+  const nodes = new Map();
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id, { dataset: {}, classList: { remove() {}, add() {} }, addEventListener(type, cb) { this[type] = cb; }, focus() {}, add() {} });
+    return nodes.get(id);
+  };
+  const config = require('../engine/extension/lib/config.js');
+  const location = { href: '' };
+  const context = {
+    chrome: { extension: {}, storage: { local: { get: async () => ({ state: { settings: { searchEngine: 'comet', searchEngine2: 'duckduckgo' } } }) } } },
+    PouleyConfig: config, PouleyBrands: { svg: () => '' }, PouleyIcons: { svg: () => '' },
+    PouleySprites: { toSvg: () => '', POULE: {} }, location, Option: class {},
+    document: { hidden: false, getElementById: node, querySelectorAll: () => [], addEventListener() {} },
+    setTimeout: () => 0, clearTimeout() {}, Date
+  };
+  vm.runInNewContext(readFileSync(new URL('../engine/extension/pages/newtab.js', import.meta.url), 'utf8'), context);
+  await new Promise(resolve => setImmediate(resolve));
+  const submit = (q, go = 'search') => { node('q').value = q; node('f').submit({ preventDefault() {}, submitter: { dataset: { go } } }); return location.href; };
+  assert.equal(submit('example.com'), 'https://example.com');
+  assert.equal(submit('localhost:3000'), 'http://localhost:3000');
+  assert.equal(submit('poule rousse'), config.fill(config.SEARCH_ENGINES.comet.url, 'poule rousse'));
+  assert.equal(submit('gh poule'), config.keywordSearch('gh poule').target);
+  assert.equal(submit('example.com', 'search2'), config.fill(config.SEARCH_ENGINES.duckduckgo.url, 'example.com'));
+  let submitted;
+  node('f').requestSubmit = button => { submitted = button; };
+  node('q').keydown({ key: 'Enter', shiftKey: true, preventDefault() {} });
+  assert.equal(submitted, node('ask'));
+  node('q').keydown({ key: 'Enter', ctrlKey: true, preventDefault() {} });
+  assert.equal(submitted, node('b-engine2'));
+  node('assistant').value = 'claude';
+  assert.equal(submit('?poule'), config.fill(config.AI_PROVIDERS.claude.ask, 'poule'));
 });
