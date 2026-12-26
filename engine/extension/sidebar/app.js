@@ -955,7 +955,7 @@
   ov.addEventListener('mousedown', (e) => { if (e.target === ov) closeOverlay(); });
 
   // ───────────────────────────────────────────── palette de commandes (Ctrl+T / Ctrl+L)
-  const looksLikeUrl = (t) => /^(https?|pouley|file):/i.test(t) || (!/\s/.test(t) && /^[\w-]+(\.[\w-]+)*\.[a-z][a-z0-9-]{1,62}(:\d+)?(\/.*)?$/i.test(t)) || /^localhost(:\d+)?/.test(t);
+  const looksLikeUrl = (t) => Boolean(window.PouleyConfig.addressInput(t));
 
   function paletteCommands() {
     const s = S();

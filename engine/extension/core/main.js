@@ -106,11 +106,7 @@ function resolveInput(raw) {
   if (text.startsWith('?')) return askUrl(text.slice(1).trim());
   const kw = keywordSearch(text);
   if (kw) return kw.target;
-  if (/^(https?|pouley|file|view-source|chrome-extension|chrome):/i.test(text)) return text;
-  if (/^(javascript|data|vbscript):/i.test(text)) return searchUrl(text);
-  if (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/.*)?$/i.test(text)) return 'http://' + text;
-  if (!/\s/.test(text) && /^[\w-]+(\.[\w-]+)*\.[a-z][a-z0-9-]{1,62}(:\d+)?(\/.*)?$/i.test(text)) return 'https://' + text;
-  return searchUrl(text);
+  return self.PouleyConfig.addressInput(text) || searchUrl(text);
 }
 
 function searchUrl(q) {

@@ -73,7 +73,7 @@ if (chrome.extension && chrome.extension.inIncognitoContext) location.replace('t
     } else if (go === 'search2' && engine2Key) {
       location.href = fill(SEARCH_ENGINES[engine2Key].url, q);
     } else {
-      location.href = PouleyConfig.keywordSearch(q)?.target || fill(engine.url, q);
+      location.href = PouleyConfig.keywordSearch(q)?.target || PouleyConfig.addressInput(q) || fill(engine.url, q);
     }
   });
 })();

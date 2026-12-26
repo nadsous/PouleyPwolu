@@ -54,6 +54,14 @@
     return k ? { key: m[1].toLowerCase(), ...k, query: m[2], target: fill(k.url, m[2]) } : null;
   }
 
+  // Une adresse explicite ou un hôte reconnu, sinon une recherche.
+  function addressInput(text) {
+    if (/^(https?|pouley|file|view-source|chrome-extension|chrome):/i.test(text)) return text;
+    if (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/.*)?$/i.test(text)) return 'http://' + text;
+    if (!/\s/.test(text) && /^[\w-]+(\.[\w-]+)*\.[a-z][a-z0-9-]{1,62}(:\d+)?(\/.*)?$/i.test(text)) return 'https://' + text;
+    return null;
+  }
+
   // Moteur personnalisé (Paramètres › Recherche) : une adresse avec %s.
   function withCustomEngine(settings) {
     const url = settings && settings.customSearchUrl;
@@ -76,5 +84,5 @@
     return template.replace('%s', encodeURIComponent(q));
   }
 
-  return { SEARCH_ENGINES, AI_PROVIDERS, POULAILLER_COLORS, KEYWORDS, REPO_SHORT, keywordSearch, secondaryEngine, shareablePage, fill, withCustomEngine };
+  return { SEARCH_ENGINES, AI_PROVIDERS, POULAILLER_COLORS, KEYWORDS, REPO_SHORT, keywordSearch, addressInput, secondaryEngine, shareablePage, fill, withCustomEngine };
 });
