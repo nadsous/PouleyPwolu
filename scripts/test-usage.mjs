@@ -254,7 +254,7 @@ test('Le formulaire Nouvel onglet ouvre une adresse et garde les autres actions'
   const config = require('../engine/extension/lib/config.js');
   const location = { href: '' };
   const context = {
-    chrome: { extension: {}, storage: { local: { get: async () => ({ state: { settings: { searchEngine: 'comet', searchEngine2: 'duckduckgo' } } }) } } },
+    chrome: { extension: {}, runtime: { onMessage: { addListener() {} } }, storage: { local: { get: async () => ({ state: { settings: { searchEngine: 'comet', searchEngine2: 'duckduckgo' } } }) } } },
     PouleyConfig: config, PouleyBrands: { svg: () => '' }, PouleyIcons: { svg: () => '' },
     PouleySprites: { toSvg: () => '', POULE: {} }, location, Option: class {},
     document: { hidden: false, getElementById: node, querySelectorAll: () => [], addEventListener() {} },

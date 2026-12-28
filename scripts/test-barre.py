@@ -33,8 +33,15 @@ def main():
             raise RuntimeError('Point d’insertion de la sonde introuvable')
         parent.write_text(code.replace(marker, marker + '\n' + probe), encoding='utf-8')
         with (addon / 'pages/newtab.js').open('a', encoding='utf-8') as file:
-            file.write("\nsetInterval(() => { if (document.querySelector('#assistant').options.length && "
-                       "document.querySelector('#q').getBoundingClientRect().width) document.title = 'NewTabOK'; }, 100);")
+            file.write("""
+let blurred = false;
+setInterval(() => {
+  const q = document.querySelector('#q');
+  if (!document.querySelector('#assistant').options.length || !q.getBoundingClientRect().width) return;
+  if (!blurred) { blurred = true; q.blur(); document.title = 'NewTabOK'; }
+  else if (document.activeElement === q) document.title = 'NewTabFocus';
+}, 100);
+""")
         with (addon / 'pages/acces.js').open('a', encoding='utf-8') as file:
             file.write("\nsetInterval(() => { if (document.querySelector('.row')) document.title = 'LogOK'; }, 100);")
         with (addon / 'core/main.js').open('a', encoding='utf-8') as file:

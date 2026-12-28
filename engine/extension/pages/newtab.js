@@ -15,6 +15,12 @@ if (chrome.extension && chrome.extension.inIncognitoContext) location.replace('t
 
   const $ = (id) => document.getElementById(id);
   $('q').focus();
+  // Clic sur la barre d'adresse, Ctrl+L ou Ctrl+K (core/shortcuts.js).
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (!msg || msg.type !== 'newtab.focus') return false;
+    chrome.tabs.getCurrent().then((tab) => { if (tab && tab.id === msg.tabId) { $('q').focus(); $('q').select(); } });
+    return false;
+  });
   $('q').placeholder = 'Rechercher avec ' + engine.label + '…';
   $('submit').title = 'Rechercher avec ' + engine.label + ' (Entrée)';
   $('protection').textContent = s.shieldLevel === 'off' ? 'Bouclier désactivé' :

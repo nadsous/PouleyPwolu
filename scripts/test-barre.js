@@ -43,6 +43,15 @@ win.setTimeout(async () => {
     await until('Journal des accès', () => tabs.selectedBrowser.contentTitle === 'LogOK');
     key('t');
     await until('Autre onglet', () => tabs.selectedBrowser.contentTitle === 'NewTabOK');
+    // Barre d'adresse et palette depuis le nouvel onglet : son champ, pas un onglet de plus.
+    const newtab = tabs.selectedTab;
+    const count = tabs.tabs.length;
+    for (const k of ['l', 'k']) {
+      key(k);
+      await new Promise(resolve => win.setTimeout(resolve, 800));
+      if (tabs.tabs.length !== count || tabs.selectedTab !== newtab) throw new Error('Ctrl+' + k + ' ouvre un onglet de plus');
+    }
+    await until('Champ du nouvel onglet', () => tabs.selectedBrowser.contentTitle === 'NewTabFocus');
     tabs.selectedTab = tabs.addTab(addon.baseURI.resolve('pages/projets.html'), { triggeringPrincipal: addon.principal });
     await until('Fiche et routine', () => tabs.selectedBrowser.contentTitle === 'ProjectOK');
     tabs.selectedTab = tabs.addTab(addon.baseURI.resolve('sidebar/index.html?page=settings'), { triggeringPrincipal: addon.principal });
