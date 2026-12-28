@@ -11,11 +11,22 @@
 import { store, commands, current, runtime, openTab, snapshotExtra, ready } from './main.js';
 import { showPanel } from './inspect.js';
 
+const NEWTAB = chrome.runtime.getURL('pages/newtab.html');
+
 // Palette (rechercher, adresse, côte à côte) : au centre de la fenêtre, par-dessus la page,
 // comme dans la version Electron. Sans page web affichée : la page Nouvel onglet.
 async function palette(mode) {
   const recId = current();
   const rt = recId && runtime.get(recId);
+  // Nouvel onglet : la palette ne peut pas s'y afficher, son champ de recherche la remplace.
+  if (mode !== 'split' && rt && rt.chromeId != null) {
+    const tab = await chrome.tabs.get(rt.chromeId).catch(() => null);
+    if (tab && (tab.url || '').startsWith(NEWTAB)) {
+      await chrome.pouleyPrivate.focusPage(tab.windowId).catch(() => {});
+      chrome.runtime.sendMessage({ type: 'newtab.focus', tabId: tab.id }).catch(() => {});
+      return;
+    }
+  }
   if (rt && rt.chromeId != null && await showPanel(recId, 'palette', mode, 'modal', { quiet: true })) {
     // Ouverte depuis la barre : le clavier passe à la page, pour taper tout de suite.
     const tab = await chrome.tabs.get(rt.chromeId).catch(() => null);
