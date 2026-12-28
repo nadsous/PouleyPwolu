@@ -509,8 +509,7 @@ Object.assign(commands, {
     if (cur && cur.poulailler) tpl.push({ label: cur.rec.pinned ? 'Désépingler l’onglet actuel' : 'Épingler l’onglet actuel', click: () => commands['tab.pin'](cur.rec.id) });
     popupMenu(tpl);
   },
-  // Outils de développement, recherche dans la page : ceux de Chromium (F12, Ctrl+F).
-  'tab.devtools': () => sendUi('toast', { text: 'Appuie sur F12 pour ouvrir les outils de développement.' }),
+  // Recherche dans la page : celle du moteur (Ctrl+F).
   'tab.find': () => null,
   'tab.findStop': () => null,
   // Aperçu d'un favori au survol : la page dans une bulle à côté de la barre.

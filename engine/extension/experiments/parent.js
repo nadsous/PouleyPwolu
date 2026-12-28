@@ -11,6 +11,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
+  DevToolsShim: "chrome://devtools-startup/content/DevToolsShim.sys.mjs",
   ExtensionParent: "resource://gre/modules/ExtensionParent.sys.mjs",
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
@@ -38,6 +39,43 @@ function loadSheet() {
     if (!sss.sheetRegistered(dev, sss.USER_SHEET)) sss.loadAndRegisterSheet(dev, sss.USER_SHEET);
   } catch {}
   sheetLoaded = true;
+}
+
+// Effacement par Services.clearData : rejette si Firefox signale un échec.
+function clearData(start) {
+  return new Promise((resolve, reject) => {
+    start({ onDataDeleted: (failed) => (failed ? reject(new Error(`Effacement incomplet (${failed})`)) : resolve()) });
+  });
+}
+
+const siteCaches = () => {
+  const C = Ci.nsIClearDataService;
+  return C.CLEAR_NETWORK_CACHE | C.CLEAR_IMAGE_CACHE | C.CLEAR_JS_CACHE | C.CLEAR_CSS_CACHE;
+};
+
+// L'origine exacte (port compris), dans le même conteneur que l'onglet.
+function sitePrincipal(tab, origin) {
+  const uri = Services.io.newURI(origin);
+  if (!uri.schemeIs("http") && !uri.schemeIs("https")) throw new Error("Pas un site web");
+  const now = tab.linkedBrowser.contentPrincipal;
+  return Services.scriptSecurityManager.createContentPrincipal(uri, now ? now.originAttributes : {});
+}
+
+// Cookies que ce site reçoit : les siens et ceux d'un domaine parent (example.com vu
+// depuis www.example.com), mais pas ceux des sous-domaines voisins.
+function removeSiteCookies(principal) {
+  const bare = (h) => h.replace(/^\[|\]$/g, "");
+  const host = bare(principal.host);
+  const { partitionKey, ...jar } = principal.originAttributes;
+  const own = ChromeUtils.getPartitionKeyFromURL(principal.spec, principal.spec, false);
+  for (const c of Services.cookies.getCookiesWithOriginAttributes(JSON.stringify(jar))) {
+    const from = bare(c.rawHost);
+    if (from !== host && !(c.isDomain && host.endsWith("." + from))) continue;
+    // Cookie posé dans un cadre sur un autre site : il ne concerne pas cette page.
+    const part = c.originAttributes.partitionKey;
+    if (part && part !== own && part !== partitionKey) continue;
+    Services.cookies.remove(c.host, c.name, c.path, c.originAttributes);
+  }
 }
 
 function browserWindows() {
@@ -1518,6 +1556,38 @@ this.pouleyPrivate = class extends ExtensionAPI {
         async setClearOnExit(on) {
           Services.prefs.setBoolPref("privacy.sanitize.sanitizeOnShutdown", on);
           Services.prefs.setBoolPref("privacy.clearOnShutdown_v2.cookiesAndStorage", on);
+        },
+
+        // Question posée par la fenêtre : elle marche aussi depuis la palette, qui se ferme.
+        async confirm(windowId, title, text, okLabel) {
+          const { prompt } = Services;
+          const flags = prompt.BUTTON_POS_0 * prompt.BUTTON_TITLE_IS_STRING +
+            prompt.BUTTON_POS_1 * prompt.BUTTON_TITLE_CANCEL + prompt.BUTTON_POS_1_DEFAULT;
+          const answer = await prompt.asyncConfirmEx(oneWindow(context, windowId).browsingContext,
+            prompt.MODAL_TYPE_INTERNAL_WINDOW, title, text, flags, okLabel, null, null, null, false);
+          return answer.get("buttonNumClicked") === 0;
+        },
+
+        async clearSiteCache(tabId, origin) {
+          const principal = sitePrincipal(tabManager.get(tabId).nativeTab, origin);
+          await clearData((done) => Services.clearData.deleteDataFromPrincipal(principal, true, siteCaches(), done));
+        },
+
+        async clearSiteData(tabId, origin) {
+          const principal = sitePrincipal(tabManager.get(tabId).nativeTab, origin);
+          // Stockage d'abord : un service worker encore actif pourrait reposer des cookies.
+          await clearData((done) => Services.clearData.deleteDataFromPrincipal(principal, true,
+            Ci.nsIClearDataService.CLEAR_DOM_QUOTA | siteCaches(), done));
+          removeSiteCookies(principal);
+        },
+
+        async clearAllSiteData() {
+          const C = Ci.nsIClearDataService;
+          await clearData((done) => Services.clearData.deleteData(C.CLEAR_COOKIES | C.CLEAR_DOM_QUOTA | siteCaches(), done));
+        },
+
+        async openDevtools(tabId) {
+          await lazy.DevToolsShim.showToolboxForTab(tabManager.get(tabId).nativeTab);
         },
 
         async getJavascript(origin) {
