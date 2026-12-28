@@ -83,6 +83,19 @@
         "async": true,
         "parameters": [{ "name": "code", "type": "string" }]
       },
+      { "name": "openNest", "type": "function", "async": true, "parameters": [
+        { "name": "windowId", "type": "integer" }, { "name": "id", "type": "string" },
+        { "name": "rect", "type": "object", "properties": {
+          "x": { "type": "number" }, "y": { "type": "number" }, "width": { "type": "number" }, "height": { "type": "number" }
+        } },
+        { "name": "options", "type": "object", "properties": {
+          "light": { "type": "boolean" }, "color": { "type": "string" }, "keyboard": { "type": "boolean" }, "instant": { "type": "boolean" }
+        } }
+      ] },
+      { "name": "sizeNest", "type": "function", "async": true, "parameters": [
+        { "name": "id", "type": "string" }, { "name": "height", "type": "integer" }
+      ] },
+      { "name": "closeNest", "type": "function", "async": true, "parameters": [] },
       {
         "name": "setDragRegions",
         "type": "function",

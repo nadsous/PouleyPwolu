@@ -208,3 +208,69 @@
   > .split-view-panel-active[column="2"] { order: 3; }
   > .split-view-splitter { display: none !important; }
 }
+
+/* Bulle d'un Nid : au-dessus des onglets et de la page, sans rien déplacer. La pointe et
+   l'origine de l'animation (--nid-x) suivent le favori, quelle que soit la place de la barre. */
+#pouley-nid {
+  --nid-bg: #1b1b1e;
+  --nid-head: #222225;
+  --nid-line: rgba(255, 255, 255, 0.12);
+  position: fixed;
+  z-index: 2147483001;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.95);
+  transform-origin: var(--nid-x) -8px;
+  transition: opacity 130ms ease, transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+#pouley-nid[light] {
+  --nid-bg: #ffffff;
+  --nid-head: #f8f8fa;
+  --nid-line: rgba(10, 10, 20, 0.14);
+}
+#pouley-nid[above] {
+  transform: translateY(6px) scale(0.95);
+  transform-origin: var(--nid-x) calc(100% + 8px);
+}
+#pouley-nid[open] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  transition: opacity 180ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#pouley-nid[instant] { transition: none; }
+.pouley-nid-frame {
+  overflow: clip;
+  border: 1px solid color-mix(in srgb, var(--nid-color) 32%, var(--nid-line));
+  border-radius: 16px;
+  background: var(--nid-bg);
+  box-shadow: 0 22px 54px -16px rgba(0, 0, 0, 0.72), 0 4px 14px -6px rgba(0, 0, 0, 0.4);
+}
+#pouley-nid[light] .pouley-nid-frame { box-shadow: 0 22px 54px -18px rgba(10, 10, 20, 0.38), 0 4px 14px -8px rgba(10, 10, 20, 0.2); }
+#pouley-nid[open]:not([instant]) .pouley-nid-frame { transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pouley-nid-frame > browser { display: block; border: 0; }
+.pouley-nid-caret {
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  left: calc(var(--nid-x) - 6px);
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  transform: rotate(45deg);
+  border: 1px solid color-mix(in srgb, var(--nid-color) 32%, var(--nid-line));
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  border-top-left-radius: 4px;
+  background: linear-gradient(135deg, var(--nid-head) 50%, transparent 50%);
+}
+#pouley-nid[above] .pouley-nid-caret {
+  top: auto;
+  bottom: -6px;
+  transform: rotate(225deg);
+  background: linear-gradient(135deg, var(--nid-bg) 50%, transparent 50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  #pouley-nid, #pouley-nid[above] { transform: none; }
+  #pouley-nid[open]:not([instant]) .pouley-nid-frame { transition: none; }
+}

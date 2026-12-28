@@ -1956,9 +1956,8 @@ body.page-mode.theme-light .nads-ide { --o: #956400; --o-on: white; }
   .set-page .set-badge { max-width: 100%; overflow-wrap: anywhere; }
 }
 
-/* Nids — le favori se déplace par son icône, le chevron déplie un seul aperçu.
-   Le Nid sort de son favori : une pointe le relie à l'icône (--nest-x, posé par
-   app.js), et l'animation d'ouverture part de ce point. */
+/* Nids — le favori se déplace par son icône, le chevron ouvre une bulle (nid.html).
+   Son cadre, sa pointe et son animation sont dans engine/chrome/pouleypwolu.css. */
 body.is-dragging .fav-grid:empty { min-height: 44px; border: 1px dashed var(--line-2); border-radius: 12px; }
 .nest-slot { position: relative; min-width: 0; }
 .nest-slot .fav { width: 100%; padding-inline: 0 14px; }
@@ -1972,22 +1971,17 @@ body.is-dragging .fav-grid:empty { min-height: 44px; border: 1px dashed var(--li
 .nest-trigger .icw, #nest .icw, .nest-controls span { display: flex; }
 .nest-trigger svg.ic { width: 13px; height: 13px; }
 
+body.side-top .nest-slot .fav { width: 44px; }
+body.side-top .nest-trigger { width: 17px; }
+/* En haut, l'icône est petite : la pastille déborde du favori au lieu de la couvrir. */
+body.side-top .nest-slot .fav .fav-zz { display: none; }
+body.side-top .nest-slot .fav .fav-badge { left: -5px; top: -5px; min-width: 14px; height: 14px; padding: 0 3px; font-size: 9px; line-height: 14px; }
+
+body.nid { height: 100vh; background: var(--panel); }
 #nest {
-  --nest-x: 50%;
-  --nest-top: color-mix(in srgb, var(--elev) 62%, var(--panel));
-  position: relative; margin-top: 3px; display: flex; flex-direction: column; min-height: 0; max-height: min(42vh, 340px);
-  border-radius: 14px; border: 1px solid var(--line-2);
-  background: linear-gradient(180deg, var(--nest-top), var(--panel) 58px);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 28px -14px rgba(0, 0, 0, 0.6);
-  transform-origin: var(--nest-x) 0;
+  display: flex; flex-direction: column; height: 100%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--elev) 62%, var(--panel)), var(--panel) 58px);
 }
-.theme-light #nest { box-shadow: 0 12px 26px -16px rgba(10, 10, 20, 0.28); }
-#nest::before {
-  content: ''; position: absolute; top: -6px; left: calc(var(--nest-x) - 5.5px); width: 10px; height: 10px;
-  transform: rotate(45deg); border-top-left-radius: 3px; background: var(--nest-top);
-  border-left: 1px solid var(--line-2); border-top: 1px solid var(--line-2);
-}
-#nest.no-caret::before { display: none; }
 #nest button { color: var(--text); min-width: 28px; min-height: 28px; border-radius: 9px; }
 #nest button[aria-disabled=true] { opacity: .5; }
 #nest svg { width: 15px; height: 15px; }
@@ -2004,7 +1998,7 @@ body.is-dragging .fav-grid:empty { min-height: 44px; border: 1px dashed var(--li
   background: var(--blue); color: #fff; font: 600 10.5px/18px 'Onest', sans-serif; text-align: center; font-variant-numeric: tabular-nums;
 }
 
-.nest-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px; }
+.nest-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px; }
 #nest .nest-row { width: 100%; justify-content: flex-start; gap: 10px; padding: 6px 8px 6px 6px; text-align: left; }
 .nest-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 .nest-text strong { font-size: 12.5px; font-weight: 500; color: var(--text); }
@@ -2050,7 +2044,7 @@ body.is-dragging .fav-grid:empty { min-height: 44px; border: 1px dashed var(--li
 #nest .nest-controls button { width: 32px; height: 32px; border-radius: 50%; }
 #nest .nest-controls [data-control=toggle] { width: 38px; height: 38px; color: #141414; background: var(--yellow); box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--yellow) 80%, transparent); }
 #nest .nest-controls svg { width: 18px; height: 18px; }
-#nest .nest-source { margin: 0 auto 8px; min-height: 24px; padding: 0 10px; font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 99px; }
+#nest .nest-source { margin: 4px auto 8px; min-height: 24px; padding: 0 10px; font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 99px; }
 
 #nest button:focus-visible, .nest-trigger:focus-visible { outline: 2px solid var(--blue-2); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
@@ -2059,7 +2053,6 @@ body.is-dragging .fav-grid:empty { min-height: 44px; border: 1px dashed var(--li
   #nest .nest-controls [data-control=toggle]:hover { color: #141414; background: var(--yellow); filter: brightness(1.06); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #nest:not(.hidden) { animation: nest-open 200ms var(--ease-out); }
   .nest-body.enter .nest-row { animation: nest-row 220ms var(--ease-out) both; animation-delay: calc(var(--i) * 28ms + 30ms); }
   .nest-trigger .icw { transition: transform 200ms var(--ease-out); }
   #nest button { transition: transform 140ms var(--ease-out), background-color 120ms ease; }
@@ -2071,11 +2064,6 @@ body.is-dragging .fav-grid:empty { min-height: 44px; border: 1px dashed var(--li
   .nest-art.playing .nest-eq i:nth-child(2) { animation-duration: 620ms; animation-delay: -200ms; }
   .nest-art.playing .nest-eq i:nth-child(3) { animation-duration: 940ms; animation-delay: -420ms; }
 }
-@media (prefers-reduced-motion: reduce) {
-  #nest:not(.hidden) { animation: nest-fade 150ms ease; }
-}
-@keyframes nest-open { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
-@keyframes nest-fade { from { opacity: 0; } }
 @keyframes nest-row { from { opacity: 0; transform: translateY(4px); } }
 @keyframes nest-pulse { from { opacity: .45; } to { opacity: 1; } }
 @keyframes nest-eq { from { transform: scaleY(.3); } to { transform: scaleY(1); } }

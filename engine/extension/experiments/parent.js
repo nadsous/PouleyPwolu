@@ -538,7 +538,8 @@ function installNavigation(win) {
   side.addEventListener("mouseleave", () => {
     if (!root.hasAttribute("pouley-peek")) return;
     win.clearTimeout(leaveTimer);
-    leaveTimer = win.setTimeout(() => root.removeAttribute("pouley-peek"), 250);
+    // La souris passe de la barre à la bulle d'un Nid : la barre reste en place.
+    leaveTimer = win.setTimeout(() => { if (nestBubble?.win !== win) root.removeAttribute("pouley-peek"); }, 250);
   });
 }
 
@@ -559,6 +560,7 @@ async function showSidebar(win, extension, open) {
 async function setTopBar(win, extension, on, height, pageUrl) {
   const doc = win.document;
   const bar = doc.getElementById("pouley-topbar");
+  if (nestBubble?.win === win) closeNest();
   if (!on) {
     doc.documentElement.removeAttribute("pouley-top");
     bar?.remove();
@@ -577,6 +579,95 @@ async function setTopBar(win, extension, on, height, pageUrl) {
   }
   bar?.remove();
   await mountBar(win, extension, path, height);
+}
+
+// ── Bulle d'un Nid ──────────────────────────────────────────────────────────
+// Une seule à la fois, posée dans la fenêtre : la barre ne peut rien dessiner hors de son
+// propre cadre (84 px de haut quand elle est en haut). Le contenu est sidebar/nid.html.
+let nestBubble = null;
+const NEST_WIDTH = 320;
+const NEST_HEIGHT = 420;
+
+function closeNest(notify = true) {
+  const b = nestBubble;
+  if (!b) return;
+  nestBubble = null;
+  for (const [target, type, fn] of b.listeners) target.removeEventListener(type, fn, true);
+  const { win, root } = b;
+  if (root.contains(win.document.activeElement)) (b.focus?.isConnected ? b.focus : win.gBrowser.selectedBrowser).focus();
+  root.removeAttribute("open");
+  if (root.hasAttribute("instant")) root.remove();
+  else win.setTimeout(() => root.remove(), 160);
+  const side = win.document.getElementById("pouley-sidebox");
+  if (side && !side.matches(":hover")) win.document.documentElement.removeAttribute("pouley-peek");
+  if (notify) Services.obs.notifyObservers(win, COMMAND_TOPIC, "nest-closed");
+}
+
+function openNest(win, extension, id, rect, options) {
+  closeNest(false);
+  const doc = win.document;
+  const bar = doc.getElementById("pouley-topbar") || doc.getElementById("pouley-sidebar");
+  if (!bar) return false;
+  const div = (name) => {
+    const e = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    e.className = name;
+    return e;
+  };
+  const host = bar.getBoundingClientRect();
+  const width = Math.min(NEST_WIDTH, win.innerWidth - 16);
+  const center = host.left + rect.x + rect.width / 2;
+  const left = Math.max(8, Math.min(center - width / 2, win.innerWidth - width - 8));
+  const under = host.top + rect.y + rect.height + 9;
+  const over = host.top + rect.y - 9;
+  const above = win.innerHeight - under < 220 && over > win.innerHeight - under;
+  const max = Math.round(Math.max(120, Math.min(NEST_HEIGHT, (above ? over : win.innerHeight - under) - 12)));
+
+  const root = div("");
+  root.id = "pouley-nid";
+  root.toggleAttribute("light", !!options.light);
+  root.toggleAttribute("above", above);
+  root.toggleAttribute("instant", !!options.instant);
+  root.style.width = `${width}px`;
+  root.style.left = `${left}px`;
+  if (above) root.style.bottom = `${win.innerHeight - over}px`;
+  else root.style.top = `${under}px`;
+  root.style.setProperty("--nid-x", `${Math.max(20, Math.min(width - 20, center - left))}px`);
+  root.style.setProperty("--nid-color", /^#[0-9a-f]{6}$/i.test(options.color) ? options.color : "#ffe100");
+  const frame = div("pouley-nid-frame");
+  const browser = doc.createXULElement("browser");
+  // La page garde la hauteur maximale ; seul le cadre qui la découpe change de taille.
+  browser.style.cssText = `width:${width - 2}px;height:${max - 2}px`;
+  root.append(div("pouley-nid-caret"), frame);
+  doc.getElementById("browser").appendChild(root);
+
+  const b = nestBubble = { win, root, frame, browser, id, max, listeners: [], focus: doc.activeElement };
+  const on = (target, type, fn) => { target.addEventListener(type, fn, true); b.listeners.push([target, type, fn]); };
+  // Un clic dans la barre est jugé par la barre : son chevron referme ou change de Nid.
+  on(win, "mousedown", (e) => { if (!root.contains(e.target) && e.target !== bar) closeNest(); });
+  on(win, "keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeNest();
+  });
+  on(win, "resize", (e) => { if (e.target === win) closeNest(); });
+  on(win, "unload", () => closeNest());
+  on(win.gBrowser.tabContainer, "TabSelect", () => closeNest());
+  mountBar(win, extension, `sidebar/nid.html?id=${encodeURIComponent(id)}${options.keyboard ? "&clavier=1" : ""}`, 0, { overlay: browser, stack: frame })
+    .catch(() => { if (nestBubble === b) closeNest(); });
+  // La bulle attend son contenu pour apparaître, mais jamais longtemps.
+  win.setTimeout(() => { if (nestBubble === b) sizeNest(id, 0); }, 600);
+  return true;
+}
+
+function sizeNest(id, height) {
+  const b = nestBubble;
+  if (!b || b.id !== id) return;
+  if (height || !b.root.hasAttribute("open")) b.frame.style.height = `${Math.max(90, Math.min(b.max, (height || 180) + 2))}px`;
+  if (b.root.hasAttribute("open")) return;
+  b.root.getBoundingClientRect(); // l'état de départ doit exister pour que la transition joue
+  b.root.setAttribute("open", "true");
+  b.browser.focus();
 }
 
 // Garder le document Gecko sous le jeu. L’adresse, l’historique, les formulaires
@@ -1333,6 +1424,14 @@ this.pouleyPrivate = class extends ExtensionAPI {
             throw new ExtensionUtils.ExtensionError(String(err && err.message || err));
           }
         },
+
+        async openNest(windowId, id, rect, options) {
+          return openNest(oneWindow(context, windowId), extension, id, rect, options);
+        },
+
+        async sizeNest(id, height) { sizeNest(id, height); },
+
+        async closeNest() { closeNest(); },
 
         async setDragRegions(windowId, rects, where) {
           setDragRegions(oneWindow(context, windowId), rects || [], where || "sidebar");

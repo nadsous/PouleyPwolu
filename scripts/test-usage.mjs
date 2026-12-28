@@ -208,9 +208,34 @@ test('Nid Gmail limité aux lignes visibles, sans corps, avec nouvelle vérifica
   rows.splice(1,1);
   assert.ok(readNest(origin, 'mail', 5, items[0].key).hint);
   assert.equal(clicked, 2);
+  location.hash = '#inbox?compose=new';
+  assert.equal(readNest(origin, 'mail', 5).items.length, 5);
+  // Un message ouvert : la dernière liste reste lisible, sans rien relire de la page.
   location.hash = '#sent';
+  const kept = readNest(origin, 'mail', 5);
+  assert.equal(kept.stale, true);
+  assert.equal(kept.items.length, 5);
+  assert.equal(kept.act.name, 'home');
+  assert.equal(kept.items[0].key, null);
+  delete globalThis.pouleyNest;
   assert.ok(readNest(origin, 'mail', 5).hint);
+  assert.equal(readNest(origin, 'mail', 5).items, undefined);
   assert.equal(readNest('https://claude.ai', 'mail', 5), null);
+});
+
+test('Un message de la liste gardée se rouvre par son identifiant', t => {
+  const row = { getClientRects: () => [1], classList: { contains: () => false },
+    querySelector: sel => ({ textContent: sel === '.bog' ? 'Sujet' : 'Léa', getAttribute: () => '18c0000000000001' }) };
+  const origin = nestPage(t, 'https://mail.google.com/mail/u/0/#inbox', [row]);
+  t.after(() => { delete globalThis.pouleyNest; });
+  readNest(origin, 'mail', 5);
+  location.hash = '#inbox/18c0000000000009';
+  const { items } = readNest(origin, 'mail', 5);
+  assert.equal(readNest(origin, 'mail', 5, items[0].key).opened, true);
+  assert.equal(location.hash, '#inbox/18c0000000000001');
+  // Un autre compte Gmail ne reprend jamais cette liste.
+  location.href = 'https://mail.google.com/mail/u/1/#sent';
+  assert.equal(readNest(origin, 'mail', 5).items, undefined);
 });
 
 test('Le Nid des discussions garde le fil ouvert et écarte doublons et liens externes', t => {

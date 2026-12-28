@@ -432,185 +432,40 @@
     $('#tabs').replaceChildren(...nodes);
   }
 
-  let nest = null;
+  // Nid ouvert depuis cette barre. La bulle est dessinée par la fenêtre, au-dessus des onglets
+  // et de la page (openNest dans experiments/parent.js) ; son contenu est dans nid.js.
+  let nestId = null;
   let favoritesSig = '';
-  const nestPanel = $('#nest');
-  function closeNest(focus = false) {
-    if (!nest) return;
-    const trigger = $('.nest-trigger[aria-expanded="true"]');
-    trigger?.setAttribute('aria-expanded', 'false');
-    nest = null;
-    nestPanel.classList.add('hidden');
-    nestPanel.classList.remove('busy');
-    nestPanel.replaceChildren();
-    if (focus) trigger?.focus();
-    renderMedia();
-    scheduleLayout();
+  function setNest(id) {
+    nestId = id;
+    for (const b of document.querySelectorAll('.nest-trigger')) b.setAttribute('aria-expanded', String(b.dataset.nest === id));
   }
-
-  function nestButton(label, child, onclick) {
-    return h('button', { title: label, 'aria-label': label, onclick }, child);
+  function closeNest() {
+    if (!nestId) return;
+    setNest(null);
+    api.cmd('nest.close');
   }
-
-  // Ce que montre chaque Nid, sous le nom du site.
-  const NEST_KINDS = { mail: 'Boîte de réception', chat: 'Discussions', media: 'Lecture', repo: 'Dépôt', work: 'Onglets du site' };
-  const NEST_ICONS = { chat: 'ia', repo: 'depot', work: 'page', media: 'musique' };
-  const REPO_ICONS = { Fichiers: 'code', Issues: 'message', 'Mes issues': 'message', 'Pull requests': 'depot', 'Merge requests': 'depot',
-    Versions: 'oeuf', Pipelines: 'rafraichir', 'Mes dépôts': 'travail', Notifications: 'son' };
-  // Teinte stable par expéditeur : la même personne garde la même pastille.
-  const hueOf = (text) => { let n = 0; for (const c of String(text)) n = (n * 31 + c.codePointAt(0)) >>> 0; return n % 360; };
-  const initialOf = (text) => (String(text).match(/[\p{L}\p{N}]/u)?.[0] || '•').toUpperCase();
-
-  function nestSkeleton(type) {
-    const rows = type === 'media' ? 1 : 3;
-    return h('div', { class: 'nest-skeleton' + (type === 'media' ? ' media' : ''), 'aria-hidden': 'true' },
-      Array.from({ length: rows }, (_, i) => h('div', { class: 'nest-sk-row', style: { '--i': i } },
-        h('span', { class: 'nest-sk-lead' }), h('span', { class: 'nest-sk-lines' }, h('i'), h('i')))));
+  function toggleNest(rec, event) {
+    if (nestId === rec.id) return closeNest();
+    const r = event.currentTarget.closest('.nest-slot').getBoundingClientRect();
+    // Un Nid en remplace un autre, ou vient du clavier : il s'affiche sans animation.
+    const options = { id: rec.id, rect: { x: r.left, y: r.top, width: r.width, height: r.height }, keyboard: !event.detail, instant: !!nestId };
+    setNest(rec.id);
+    api.cmd('nest.open', options).then((ok) => { if (!ok && nestId === rec.id) setNest(null); });
   }
-
-  function nestEmpty(text) {
-    return h('div', { class: 'nest-empty' }, h('span', { class: 'nest-empty-ic', html: pouleSvg() }), h('p', {}, text));
-  }
-
-  function toggleNest(rec, info, event) {
-    const same = nest?.id === rec.id;
-    closeNest();
-    if (same) return;
-    const body = h('div', { class: 'nest-body', 'aria-live': 'polite' });
-    const refresh = nestButton('Actualiser', icon('rafraichir'), () => loadNest({ desktop: !!nest?.desktop }));
-    refresh.classList.add('nest-refresh');
-    const badge = h('span', { class: 'nest-count hidden' });
-    const open = h('button', {
-      class: 'nest-title', 'aria-label': 'Ouvrir ' + info.name, title: 'Ouvrir le favori ou glisser pour le déplacer',
-      onclick: () => { closeNest(); api.cmd('tab.activate', rec.id); },
-    }, favicon(rec, 'nest-fi'), h('span', { class: 'nest-name' }, h('strong', {}, info.name), h('small', {}, NEST_KINDS[info.type] || 'Aperçu')), badge);
-    const kind = open.querySelector('small');
-    open.draggable = true;
-    wireDrag(open, rec.id);
-    nest = { id: rec.id, url: rec.url, body, refresh, badge, kind, info, awake: rtOf(rec.id).awake, space: activeP().id, count: S().nestMailCount, enabled: S().mediaPlayer, system: S().mediaSystem };
-    event.currentTarget.setAttribute('aria-expanded', 'true');
-    nestPanel.dataset.type = info.type;
-    nestPanel.replaceChildren(h('div', { class: 'nest-head' }, open, refresh,
-      nestButton('Fermer le Nid (Échap)', icon('x'), () => closeNest(true))), body);
-    nestPanel.classList.remove('hidden');
-    // Le Nid sort de son favori : la pointe et l'origine de l'animation suivent l'icône.
-    // Pas de pointe pour un favori d'une rangée du haut : elle désignerait son voisin du dessous.
-    const slot = event.currentTarget.closest('.nest-slot')?.getBoundingClientRect();
-    const box = nestPanel.getBoundingClientRect();
-    if (slot && box.width) nestPanel.style.setProperty('--nest-x', Math.round(Math.max(18, Math.min(box.width - 18, slot.left + slot.width / 2 - box.left))) + 'px');
-    const lastRow = Math.max(...[...$('#favorites').children].map(el => el.getBoundingClientRect().top));
-    nestPanel.classList.toggle('no-caret', !slot || slot.top < lastRow - 1);
-    if (!event.detail) open.focus();
-    loadNest();
-  }
-
-  function nestPlayer(panel, player) {
-    const playing = player.state === 'playing';
-    const signature = JSON.stringify([player.title, player.artist, player.art, playing, panel.desktop]);
-    if (signature === panel.signature) return;
-    panel.signature = signature;
-    const control = (key, label, content) => {
-      const button = nestButton(label, content, () => loadNest({ action: key, desktop: panel.desktop }));
-      button.dataset.control = key;
-      return button;
-    };
-    const focus = document.activeElement?.dataset.control;
-    const art = h('span', { class: 'nest-art' + (playing ? ' playing' : '') },
-      player.art ? h('img', { src: player.art, alt: '', referrerpolicy: 'no-referrer' }) : icon('musique'),
-      h('span', { class: 'nest-eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
-    panel.body.replaceChildren(h('div', { class: 'nest-song' }, art,
-      h('span', { class: 'nest-text' }, h('strong', {}, player.title || panel.info.name),
-        h('small', {}, [player.artist, panel.desktop ? 'Spotify Windows' : 'Dans l’onglet'].filter(Boolean).join(' · ')))),
-      h('div', { class: 'nest-controls' }, control('prev', 'Précédent', icon('piste-prec')),
-        control('toggle', playing ? 'Pause' : 'Lecture', h('span', { html: playing ? PAUSE_SVG : PLAY_SVG })),
-        control('next', 'Suivant', icon('piste-suiv'))));
-    if (panel.info.name === 'Spotify' && S().mediaSystem) {
-      const switcher = nestButton(panel.desktop ? 'Utiliser le lecteur web' : 'Utiliser Spotify Windows',
-        panel.desktop ? 'Passer au lecteur web' : 'Passer à Spotify Windows', () => loadNest({ desktop: !panel.desktop, explicit: true }));
-      switcher.className = 'nest-source';
-      panel.body.append(switcher);
-    }
-    if (focus) panel.body.querySelector('[data-control="' + focus + '"]')?.focus();
-  }
-
-  function nestRow(panel, item, i) {
-    const type = panel.info.type;
-    const lead = type === 'mail'
-      ? h('span', { class: 'nest-avatar', style: { '--h': hueOf(item.title) } }, initialOf(item.title))
-      : h('span', { class: 'nest-lead' }, icon((type === 'repo' && REPO_ICONS[item.title]) || NEST_ICONS[type] || 'page'));
-    const mark = item.unread ? h('span', { class: 'nest-dot', 'aria-label': 'Non lu' })
-      : item.current ? h('span', { class: 'nest-pill' }, 'En cours') : null;
-    return h('button', {
-      class: 'nest-row' + (item.unread ? ' unread' : '') + (item.current ? ' current' : ''),
-      style: { '--i': i },
-      title: [item.title, item.subtitle].filter(Boolean).join(' · '),
-      onclick: () => {
-        if (item.key) return loadNest({ key: item.key });
-        closeNest();
-        if (item.url) api.cmd('tab.new', { url: item.url });
-        else api.cmd('tab.activate', item.tab || panel.id);
-      },
-    }, lead, h('span', { class: 'nest-text' }, h('strong', {}, item.title),
-      item.subtitle && !item.current && !panel.sharedSubtitle && h('small', {}, item.subtitle)), mark);
-  }
-
-  async function loadNest(options = {}) {
-    const panel = nest;
-    if (!panel || panel.busy) return;
-    const { id, body, refresh } = panel;
-    panel.busy = true;
-    panel.awake = rtOf(id).awake;
-    refresh.setAttribute('aria-disabled', 'true');
-    nestPanel.classList.add('busy');
-    if (!body.childElementCount) body.replaceChildren(nestSkeleton(panel.info.type));
-    let result;
-    try { result = await api.cmd('nest.read', { id, ...options }); } catch {}
-    if (panel !== nest) return;
-    panel.busy = false;
-    nestPanel.classList.remove('busy');
-    refresh.removeAttribute('aria-disabled');
-    if (result?.opened) return closeNest();
-    panel.desktop = !!result?.desktop;
-    panel.player = !!result?.player;
-    renderMedia();
-    if (panel.player) { nestPlayer(panel, result.player); scheduleLayout(); return; }
-    panel.signature = null;
-    const unread = (result?.items || []).filter(item => item.unread).length;
-    panel.badge.textContent = unread ? String(unread) : '';
-    panel.badge.title = unread ? unread + (unread > 1 ? ' messages non lus' : ' message non lu') : '';
-    panel.badge.classList.toggle('hidden', !unread);
-    if (!result?.items?.length) {
-      body.replaceChildren(nestEmpty(result?.hint || 'Aperçu indisponible. Clique sur le nom pour ouvrir le favori.'));
-      scheduleLayout();
-      return;
-    }
-    // Les lignes n'arrivent en cascade qu'à l'ouverture, pas à chaque actualisation.
-    // Même sous-titre partout (chemin du dépôt) : il monte une fois dans l'en-tête.
-    const subs = new Set(result.items.map(item => item.subtitle || ''));
-    panel.sharedSubtitle = result.items.length > 1 && subs.size === 1 && [...subs][0] ? [...subs][0] : '';
-    panel.kind.textContent = panel.sharedSubtitle || NEST_KINDS[panel.info.type] || 'Aperçu';
-    const first = !panel.shown;
-    panel.shown = true;
-    body.classList.toggle('enter', first);
-    body.replaceChildren(...result.items.map((item, i) => nestRow(panel, item, i)));
-    body.scrollTop = 0;
-    scheduleLayout();
-  }
+  api.on('nest:closed', () => setNest(null));
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.nest-trigger')) closeNest(); }, true);
+  document.addEventListener('dragstart', closeNest, true);
 
   function renderFavorites() {
     const grid = $('#favorites');
-    const side = !document.body.classList.contains('side-top');
     const favorites = snap.state.favorites;
-    if (nest && (!side || !snap.nests?.[nest.id] || activeP().id !== nest.space ||
-        !favorites.some(f => f.id === nest.id && f.url === nest.url) ||
-        (nest.info.type === 'media' && (nest.enabled !== S().mediaPlayer || nest.system !== S().mediaSystem)) ||
-        (['mail','chat'].includes(nest.info.type) && nest.awake && !rtOf(nest.id).awake) ||
-        (nest.info.type === 'mail' && nest.count !== S().nestMailCount))) closeNest();
-    const sig = JSON.stringify([side, snap.nests, favorites.map(f => [f.id, f.url, f.favicon, f.title,
+    if (nestId && !snap.nests?.[nestId]) closeNest();
+    const sig = JSON.stringify([snap.nests, favorites.map(f => [f.id, f.url, f.favicon, f.title,
       snap.currentTabId === f.id, rtOf(f.id).awake, rtOf(f.id).badge])]);
     if (sig === favoritesSig) return;
     favoritesSig = sig;
-    $('#fav-label').textContent = side && favorites.some(f => snap.nests?.[f.id]) ? 'Favoris · Nids' : 'Favoris';
+    $('#fav-label').textContent = favorites.some(f => snap.nests?.[f.id]) ? 'Favoris · Nids' : 'Favoris';
     grid.replaceChildren(...snap.state.favorites.map((rec) => {
       const rt = rtOf(rec.id);
       const el = h('button', {
@@ -620,12 +475,12 @@
         oncontextmenu: (e) => { e.preventDefault(); api.cmd('tab.menu', rec.id); },
       }, favicon(rec, 'fi'), !rt.awake ? h('span', { class: 'zz fav-zz', html: I.svg('veille') }) : null, rt.badge ? h('span', { class: 'badge-n fav-badge' + (rt.badge < 0 ? ' dot' : '') }, rt.badge > 0 ? (rt.badge > 99 ? '99+' : String(rt.badge)) : '') : null);
       wireDrag(el, rec.id);
-      const info = side && snap.nests?.[rec.id];
+      const info = snap.nests?.[rec.id];
       if (!info) return el;
       const label = 'Nid · ' + info.name;
       return h('div', { class: 'nest-slot' }, el, h('button', {
-        class: 'nest-trigger', title: label, 'aria-label': label, 'aria-controls': 'nest',
-        'aria-expanded': String(nest?.id === rec.id), onclick: event => toggleNest(rec, info, event),
+        class: 'nest-trigger', title: label, 'aria-label': label, 'aria-haspopup': 'dialog', 'data-nest': rec.id,
+        'aria-expanded': String(nestId === rec.id), onclick: event => toggleNest(rec, event),
       }, icon('bas')));
     }));
   }
@@ -1217,8 +1072,8 @@
           options: { start: opt('premier', 'En premier', 'Comme Arc'), end: opt('dernier', 'En dernier', 'Comme Chrome'), next: opt('apres', 'Après l’onglet ouvert', 'Juste à côté') } },
         { type: 'bool', set: 'sidebarAutoHide', name: 'masquer', label: 'Masquer la barre', help: 'Elle s’ouvre quand la souris touche le bord de la fenêtre et se referme quand tu en sors. Raccourci : Ctrl+S.' },
         { type: 'number', set: 'sidebarWidth', name: 'largeur', label: 'Largeur', help: 'Tu peux aussi glisser le bord de la barre.', min: 200, max: 440, unit: 'px' },
-        { type: 'bool', set: 'nests', name: 'nids', label: 'Nids des favoris', help: 'Glisse un onglet dans les favoris de la barre latérale. La flèche ouvre ses messages, discussions, documents ou commandes de lecture, à la demande.' },
-        { type: 'choice', set: 'nestMailCount', name: 'messages_gmail', label: 'Messages Gmail', help: 'Le Nid reprend les expéditeurs et objets en tête de ta boîte de réception ouverte.',
+        { type: 'bool', set: 'nests', name: 'nids', label: 'Nids des favoris', help: 'Glisse un onglet dans les favoris. La flèche ouvre une bulle avec ses messages, discussions, documents ou commandes de lecture. Un favori en veille est réveillé à ce moment-là.' },
+        { type: 'choice', set: 'nestMailCount', name: 'messages_gmail', label: 'Messages Gmail', help: 'Le Nid reprend les expéditeurs et objets en tête de ta boîte de réception.',
           options: { '5': opt('cinq', '5 messages', 'Aperçu compact'), '10': opt('dix', '10 messages', 'Liste défilante') } },
         { type: 'bool', set: 'favHoverPreview', name: 'apercu_favoris', label: 'Aperçu des favoris au survol', help: 'Survole un favori sans Nid pour afficher la page dans une bulle.' },
         { type: 'bool', set: 'swipePoulaillers', name: 'glisser_poulaillers', label: 'Glisser pour changer de poulailler', help: 'Un glissement horizontal à deux doigts sur la barre latérale passe au poulailler suivant (comme Arc). Désactivé : glisser fait simplement défiler tes onglets.' },
@@ -2801,7 +2656,7 @@
   let mediaTick = 0;
   function renderMedia() {
     const box = $('#mini-player');
-    const visible = media && !(nest?.player && !nest.desktop && media.tabId === nest.id);
+    const visible = !!media;
     box.classList.toggle('hidden', !visible);
     clearInterval(mediaTick);
     if (!visible) return;
@@ -2829,7 +2684,6 @@
   document.addEventListener('visibilitychange', renderMedia);
   api.on('media', (m) => {
     media = m;
-    if (nest?.player && !nest.busy && !nest.desktop && m?.tabId === nest.id) nestPlayer(nest, m);
     renderMedia();
     scheduleLayout();
   });
@@ -3099,7 +2953,6 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && overlay) closeOverlay();
-    else if (e.key === 'Escape' && nest) closeNest(true);
   });
 
   // ───────────────────────────────────────────── histoire d'installation

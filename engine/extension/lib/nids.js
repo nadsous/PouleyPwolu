@@ -31,8 +31,16 @@ export function readNest(origin, type, limit, selected) {
   const text = el => (el?.textContent || '').replace(/\s+/g,' ').trim().slice(0,120);
   const items = [];
   if (type === 'mail') {
-    if (!/^\/mail\/u\/\d+\/?$/.test(location.pathname) || !/^#inbox(?:\/p1)?$/.test(location.hash)) {
-      return { hint: 'Ouvre la première page de la boîte de réception dans ce favori.' };
+    if (!/^\/mail\/u\/\d+\/?$/.test(location.pathname)) return { hint: 'Ouvre Gmail dans ce favori.' };
+    if (!/^#inbox(?:\/p1)?(?:\?.*)?$/.test(location.hash)) {
+      // Un message ou un autre dossier est affiché : la dernière liste vue, gardée dans
+      // la page elle-même, disparaît avec elle.
+      const act = { name: 'home', label: 'Afficher la boîte de réception' };
+      const last = globalThis.pouleyNest?.path === location.pathname ? globalThis.pouleyNest.items.slice(0, limit) : [];
+      const pick = selected && last.find(item => item.key === selected);
+      if (pick) { location.hash = '#inbox/' + JSON.parse(pick.key)[1]; return { opened: true }; }
+      const hint = 'Une autre page de Gmail est ouverte dans ce favori.';
+      return last.length ? { items: last, stale: true, hint, act } : { hint, act };
     }
     for (const row of document.querySelectorAll('[role="main"] tr.zA')) {
       if (!row.getClientRects().length) continue;
@@ -63,6 +71,10 @@ export function readNest(origin, type, limit, selected) {
       items.push({ title: text(link), key: link.pathname });
       if (items.length >= 5) break;
     }
+  }
+  if (type === 'mail' && items.length) {
+    // Seuls les identifiants hexadécimaux de Gmail permettent de rouvrir un message par son adresse.
+    globalThis.pouleyNest = { path: location.pathname, items: items.map(item => ({ ...item, key: item.key && /^[0-9a-f]{8,}$/i.test(JSON.parse(item.key)[1]) ? item.key : null })) };
   }
   if (selected) return { hint: 'La liste a changé. Actualise le Nid.' };
   return items.length ? { items } : { hint: type === 'mail' ? 'Aucun message affiché dans la boîte de réception.' : 'Ouvre la liste des discussions puis actualise le Nid.' };

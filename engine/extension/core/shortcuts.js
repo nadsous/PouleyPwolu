@@ -55,6 +55,7 @@ const ACTIONS = {
   pin: () => commands['tab.pin'](),
   shortcuts: () => openTab({ url: 'pouley://raccourcis' }),
   tor: () => commands['tor.open'](),
+  'nest-closed': () => commands['nest.closed'](),
   'poulailler-prev': () => cyclePoulailler(-1),
   'poulailler-next': () => cyclePoulailler(1),
 };
