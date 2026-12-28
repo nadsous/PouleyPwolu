@@ -339,6 +339,8 @@ chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'pouley-menage') refre
 const baseReport = commands['memory.report'];
 
 let previewOpen = null;
+let nestShown = null; // favori dont la bulle est ouverte
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Un clic dans une page ferme l'aperçu d'un favori (content/raccourcis.js).
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === 'preview.close' && previewOpen) commands['fav.unpeek']();
@@ -389,6 +391,16 @@ Object.assign(commands, {
     if (!snapshotExtra.split) return;
     popupMenu([{ label: 'Quitter le côte à côte', click: () => endSplit() }]);
   },
+  'nest.open': async ({ id, rect, keyboard, instant } = {}) => {
+    const f = findTab(id);
+    if (!P?.openNest || !S().nests || !f || f.poulailler || !nestFor(f.rec.url) || !rect) return false;
+    nestShown = id;
+    return P.openNest(await mainWindow(), id, { x: +rect.x || 0, y: +rect.y || 0, width: +rect.width || 1, height: +rect.height || 1 },
+      { light: S().theme === 'light', color: activePoulailler().color || '', keyboard: !!keyboard, instant: !!(instant || keyboard) });
+  },
+  'nest.size': ({ id, height } = {}) => P.sizeNest(String(id), Math.max(1, Math.round(Number(height) || 1))),
+  'nest.close': () => P.closeNest(),
+  'nest.closed': () => { nestShown = null; sendUi('nest:closed'); },
   // Réponse limitée au port demandeur. Aucun enregistrement ni diffusion des titres.
   'nest.read': async ({ id, key, action, desktop, explicit } = {}) => {
     if (!P?.isMcpSession || await P.isMcpSession()) return null;
@@ -413,16 +425,22 @@ Object.assign(commands, {
         [['Mes dépôts', '/dashboard'], ['Mes issues', '/issues'], ['Pull requests', '/pulls'], ['Notifications', '/notifications']];
       return { items: links.map(([title, path]) => ({ title, subtitle: repo?.path, url: base + path })) };
     }
-    const tabId = chromeIdOf(id);
-    const live = tabId && !runtime.get(id)?.asleep;
+    const isLive = () => chromeIdOf(id) != null && !runtime.get(id)?.asleep;
     const script = async (func, args, world = 'ISOLATED') => {
-      if (!live) return null;
+      if (!isLive()) return null;
+      const tabId = chromeIdOf(id);
       const tab = await chrome.tabs.get(tabId);
       if (!S().nests || findTab(id)?.poulailler !== null || chromeIdOf(id) !== tabId || tab.incognito || tab.discarded || nestFor(tab.url)?.origin !== nest.origin) return null;
-      return (await chrome.scripting.executeScript({ target: { tabId }, world, func, args }))[0]?.result;
+      // Une page figée ou en plein chargement ne doit pas bloquer la bulle.
+      return Promise.race([chrome.scripting.executeScript({ target: { tabId }, world, func, args }).then((r) => r[0]?.result), pause(4000).then(() => null)]);
     };
     if (nest.type === 'media') {
       if (!S().mediaPlayer) return { hint: 'Active le mini-lecteur dans Sons et alertes.' };
+      if (action === 'wake') {
+        await ensureView(id);
+        for (let i = 0; i < 40 && nestShown === id && (!isLive() || runtime.get(id)?.loading); i++) await pause(300);
+        action = null;
+      }
       if (action && !['toggle','prev','next'].includes(action)) return null;
       if (!desktop) {
         if (action) await script(mediaAction, [action,nest.origin], 'MAIN');
@@ -436,10 +454,23 @@ Object.assign(commands, {
         if (player) return { player, desktop: true };
         if (desktop) return { hint: 'Aucune lecture Spotify détectée sur Windows. Actualise pour revenir au favori.' };
       }
+      // Un lecteur en veille n'est pas réveillé d'office : il pourrait se mettre à jouer.
+      if (!isLive()) return { hint: nest.name + ' est en veille.', act: { name: 'wake', label: 'Réveiller' } };
       return { hint: nest.name === 'Spotify' ? 'Lance un titre dans Spotify sur Windows ou dans le favori, puis actualise.' : 'Lance une lecture dans ce favori, puis actualise.' };
     }
-    if (!live) return { hint: 'Ce favori est en veille. Ouvre-le pour consulter son contenu.' };
-    const result = await script(readNest, [nest.origin, nest.type, S().nestMailCount === '10' ? 10 : 5, key || null]);
+    // En veille (redémarrage, mémoire basse) : le favori est rechargé en arrière-plan, puis lu
+    // dès que sa liste est là. On abandonne si la bulle est refermée.
+    const waking = !isLive() || !!runtime.get(id)?.loading;
+    if (!isLive()) await ensureView(id);
+    if (action === 'home' && nest.type === 'mail') await script(() => { location.hash = '#inbox'; }, []);
+    const limit = S().nestMailCount === '10' ? 10 : 5;
+    const deadline = Date.now() + (waking ? 25000 : action === 'home' ? 6000 : 0);
+    let result;
+    for (;;) {
+      result = await script(readNest, [nest.origin, nest.type, limit, key || null]).catch(() => null);
+      if ((result?.items && !(action === 'home' && result.stale)) || result?.opened || Date.now() >= deadline || nestShown !== id) break;
+      await pause(400);
+    }
     if (result?.opened) activateTab(id);
     return result;
   },
