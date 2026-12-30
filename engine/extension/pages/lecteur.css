@@ -1,0 +1,63 @@
+/* Lecteur de documents : une barre discrète, et le document. La feuille reste blanche dans les
+   deux thèmes, car les couleurs d'un document Word sont choisies pour du papier. */
+:root[data-theme="light"] {
+  --base: #e9e9ec; --panel: #fff; --elev: #f1f1f3; --line: rgba(0, 0, 0, .1); --text: #3c3c43; --muted: #66666e; --bright: #17171a; color-scheme: light;
+}
+body { background: var(--base); min-height: 100%; height: auto; }
+#bar {
+  position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
+  height: 48px; padding: 0 12px 0 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+#bar h1 { margin: 0; font-size: 14px; font-weight: 600; color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acts { display: flex; justify-content: flex-end; gap: 4px; }
+.zoom { display: flex; }
+#bar button {
+  height: 32px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text);
+  font: 13px 'Onest', sans-serif; white-space: nowrap; cursor: pointer;
+}
+#level { width: 58px; font-variant-numeric: tabular-nums; }
+#bar button:disabled { opacity: .35; cursor: default; }
+#bar button:focus-visible { outline-offset: -2px; }
+:root[data-theme="light"] :focus-visible { outline-color: var(--blue); }
+@media (hover: hover) and (pointer: fine) { #bar button:not(:disabled):hover { background: var(--elev); color: var(--bright); } }
+#note { margin: 0; padding: 8px 20px; text-align: center; font-size: 13px; color: var(--muted); }
+
+#view { padding: 28px 20px 80px; outline: none; overflow-x: auto; }
+.paper {
+  zoom: var(--zoom, 1); width: 794px; max-width: calc(100% / var(--zoom, 1)); min-height: 1000px; margin: 0 auto; padding: 84px 88px; background: #fff; color: #1a1a1a;
+  font: 11pt/1.45 Calibri, Carlito, 'Segoe UI', sans-serif; overflow-wrap: break-word; box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 8px 28px rgba(0, 0, 0, .12); color-scheme: light;
+}
+.paper.text { background: var(--panel); color: var(--bright); color-scheme: inherit; }
+.paper p, .paper :is(h1, h2, h3, h4, h5, h6) { margin: 0 0 8pt; white-space: pre-wrap; tab-size: 36pt; }
+.paper :is(h1, h2, h3, h4, h5, h6) { line-height: 1.25; margin-top: 14pt; break-after: avoid; }
+.paper h1 { font-size: 20pt; } .paper h2 { font-size: 16pt; } .paper h3 { font-size: 13pt; } .paper :is(h4, h5, h6) { font-size: 11pt; }
+.paper :is(ul, ol) { margin: 0 0 8pt; padding-left: 24pt; }
+.paper li { white-space: pre-wrap; } .paper li > :is(ul, ol) { margin: 0; }
+.paper a[href] { color: #0b57d0; } .paper img { max-width: 100%; height: auto; vertical-align: bottom; }
+.paper .table { overflow-x: auto; margin: 0 0 10pt; }
+.paper table { border-collapse: collapse; display: inline-table; text-align: left; max-width: 100%; }
+.paper td { padding: 3pt 6pt; vertical-align: top; }
+.paper .lined td:not(.void) { border: 1px solid #b9b9bf; }
+.paper td > :last-child { margin-bottom: 0; }
+.paper hr { border: 0; border-top: 1px solid #d5d5da; margin: 20pt 0; } .paper hr.page { border-top-style: dashed; }
+.paper .note { font-size: 9pt; } .paper .missing { color: #66666e; font-style: italic; }
+.paper .box { display: block; padding: 6pt 8pt; border: 1px solid #d5d5da; }
+.paper pre { margin: 0; white-space: pre-wrap; font: 13px/1.6 'JetBrains Mono', monospace; }
+
+#empty { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+#hen { width: 88px; height: 88px; } #empty h2 { margin: 18px 0 4px; font-size: 20px; color: var(--bright); text-wrap: balance; }
+#empty p { margin: 0 0 22px; color: var(--muted); overflow-wrap: anywhere; }
+#empty .acts { gap: 8px; }
+#drop {
+  position: fixed; inset: 12px; z-index: 3; display: grid; place-items: center; border: 2px dashed var(--yellow); border-radius: 16px; pointer-events: none;
+  background: color-mix(in srgb, var(--base) 88%, transparent); color: var(--bright); font-size: 18px; opacity: 0; transition: opacity 140ms var(--ease-out);
+}
+.drop #drop { opacity: 1; }
+@media (max-width: 760px) { .paper { padding: 32px 24px; } #bar { gap: 4px; padding-left: 12px; } #bar button { padding: 0 7px; } }
+
+@media print {
+  #bar, #note, #empty, #drop { display: none !important; }
+  body, .paper.text { background: #fff; color: #000; } #view { padding: 0; overflow: visible; }
+  .paper { zoom: 1; width: auto; max-width: none; min-height: 0; padding: 0; box-shadow: none; }
+  .paper hr.page { break-after: page; border: 0; margin: 0; } .paper .table { overflow: visible; } .paper tr, .paper img { break-inside: avoid; }
+}

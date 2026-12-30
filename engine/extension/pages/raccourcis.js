@@ -36,6 +36,12 @@ const GROUPS = [
     ['Téléchargements', ['Ctrl', 'J']],
     ['Cet aide-mémoire', ['Ctrl', '/']],
   ]],
+  ['Lecteur de documents', [
+    ['Agrandir / réduire', ['Ctrl', '+ / −']],
+    ['Revenir à 100 %', ['Ctrl', '0']],
+    ['Imprimer', ['Ctrl', 'P']],
+    ['Télécharger l’original', ['Ctrl', 'S']],
+  ]],
 ];
 
 const $ = (id) => document.getElementById(id);

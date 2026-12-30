@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Document</title>
+  <link rel="stylesheet" href="pages.css" />
+  <link rel="stylesheet" href="lecteur.css" />
+  <script src="lecteur-touches.js"></script>
+</head>
+<body class="vide">
+  <header id="bar" hidden>
+    <h1 id="name"></h1>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button id="less" aria-label="Réduire" title="Réduire (Ctrl −)">−</button>
+      <button id="level" aria-label="Revenir à 100 %" title="Revenir à 100 % (Ctrl 0)">100 %</button>
+      <button id="more" aria-label="Agrandir" title="Agrandir (Ctrl +)">+</button>
+    </div>
+    <div class="acts">
+      <button id="open" title="Ouvrir un autre document">Ouvrir</button>
+      <button id="print" title="Imprimer (Ctrl P)">Imprimer</button>
+      <button id="save" title="Télécharger l’original (Ctrl S)">Télécharger</button>
+    </div>
+  </header>
+  <p id="note" role="status" hidden></p>
+  <main id="view" tabindex="-1" hidden></main>
+  <section id="empty">
+    <div id="hen" aria-hidden="true"></div>
+    <h2 id="title">Dépose un document ici</h2>
+    <p id="hint">Word (.docx), texte ou Markdown. Rien ne quitte ton ordinateur.</p>
+    <div class="acts">
+      <button class="btn primary" id="choose">Choisir un fichier</button>
+      <button class="btn" id="rescue" hidden>Télécharger</button>
+    </div>
+  </section>
+  <div id="drop" aria-hidden="true"><b>Dépose le document</b></div>
+  <input type="file" id="file" accept=".docx,.docm,.dotx,.txt,.md,.markdown,.log" hidden />
+  <script src="../lib/sprites.js"></script>
+  <script src="lecteur.js" type="module"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

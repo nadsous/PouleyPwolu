@@ -711,7 +711,6 @@ function snapshot() {
     cometAvailable: false,
     defaultBrowser: null,
     extensions: [],
-    nadspdfApp: false,
     split: null,
     maximized: false,
     platform: PLATFORM,

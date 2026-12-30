@@ -20,7 +20,6 @@ export const DEFAULT_STATE = {
     autoGroupTabs: true,
     windowMaterial: 'acrylic',
     chromeOpacity: 0.55,
-    extNadspdf: true,
     autoPip: false,
     compactLinks: false,
     mediaPlayer: true,
