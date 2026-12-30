@@ -143,4 +143,18 @@ Object.assign(commands, {
       sendUi('toast', { text: 'Les outils de développement ne se sont pas ouverts. Essaie F12.' });
     }
   },
+  // Mode adaptatif de Firefox : la même commande l'ouvre et le quitte.
+  'tab.phone': async () => {
+    const p = await pageOf();
+    if (!p) return;
+    if (p.recId !== current()) await activateTab(p.recId);
+    try { await P.togglePhone(p.tab.id); } catch (err) {
+      console.error('[mode téléphone]', err);
+      sendUi('toast', { text: 'Le mode téléphone ne s’est pas ouvert. Essaie Ctrl+Maj+M.' });
+    }
+  },
+  'tab.screens': async () => {
+    const p = await pageOf();
+    if (p) openTab({ url: 'pouley://ecrans?u=' + encodeURIComponent(p.tab.url) });
+  },
 });

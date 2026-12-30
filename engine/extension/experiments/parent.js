@@ -1357,6 +1357,96 @@ function startWindowDrag(win) {
   }
 }
 
+// Aperçu multi-écrans (pages/ecrans.js) : trois vrais navigateurs posés sur les cadres de la page.
+// Pas d'iframe : X-Frame-Options et la CSP du site restent intacts.
+let screensOpen = 0;
+class Screens {
+  constructor(host, url, boxes) {
+    this.host = host;
+    this.sync = true;
+    this.uri = Services.io.newURI(url);
+    if (!/^https?$/.test(this.uri.scheme)) throw new Error("Adresse refusée");
+    const doc = host.ownerDocument;
+    this.layer = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    this.layer.style.cssText = "position:absolute;inset:0;overflow:hidden;pointer-events:none";
+    const stack = host.parentElement;
+    stack.style.position = "relative";
+    if (!screensOpen++) {
+      const esModuleURI = "resource://builtin-addons/pouleypwolu/experiments/ecrans-acteur.sys.mjs";
+      ChromeUtils.registerWindowActor("PouleyEcrans", {
+        messageManagerGroups: ["pouley-ecrans"], safeForUntrustedWebProcess: true,
+        parent: { esModuleURI }, child: { esModuleURI, events: { scroll: { capture: true } } },
+      });
+    }
+    this.views = boxes.map(() => {
+      const b = doc.createXULElement("browser");
+      for (const [k, v] of Object.entries({ type: "content", remote: "true", remoteType: "web", maychangeremoteness: "true",
+        messagemanagergroup: "pouley-ecrans", disableglobalhistory: "true", nodefaultsrc: "true" })) b.setAttribute(k, v);
+      if (host.hasAttribute("usercontextid")) b.setAttribute("usercontextid", host.getAttribute("usercontextid"));
+      b.style.cssText = "position:absolute;transform-origin:0 0;pointer-events:auto;background:#fff";
+      b.addEventListener("DidChangeBrowserRemoteness", () => this.narrow(b));
+      b.pouleyScroll = (y) => {
+        if (!this.sync) return;
+        for (const other of this.views) {
+          if (other !== b) try { other.browsingContext.currentWindowGlobal.getActor("PouleyEcrans").sendAsyncMessage("scroll", y); } catch {}
+        }
+      };
+      return b;
+    });
+    this.layer.append(...this.views);
+    stack.append(this.layer);
+    this.place(boxes);
+    this.load();
+  }
+  place(boxes) {
+    const zoom = this.host.fullZoom || 1;
+    this.views.forEach((b, i) => {
+      const box = boxes[i];
+      Object.assign(b.style, { left: box.left * zoom + "px", top: box.top * zoom + "px", width: box.width + "px", height: box.height + "px",
+        transform: `scale(${box.scale * zoom})` });
+      this.narrow(b);
+    });
+  }
+  // Téléphone et tablette : la balise viewport du site compte, comme dans le mode adaptatif.
+  narrow(b) {
+    const on = parseInt(b.style.width) < 1100;
+    if (b.browsingContext && b.browsingContext.inRDMPane !== on) b.browsingContext.inRDMPane = on;
+  }
+  load() {
+    // Comme une visite directe du site : ses cookies habituels, pas d'historique.
+    const { originAttributes } = this.host.contentPrincipal;
+    const triggeringPrincipal = Services.scriptSecurityManager.createContentPrincipal(this.uri, originAttributes);
+    for (const b of this.views) b.fixupAndLoadURIString(this.uri.spec, { triggeringPrincipal });
+  }
+  async capture() {
+    const shots = await Promise.all(this.views.map((b) => b.browsingContext.currentWindowGlobal.drawSnapshot(null, 1, "rgb(255,255,255)")));
+    const gap = 40;
+    const canvas = this.host.ownerDocument.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
+    canvas.width = shots.reduce((n, s) => n + s.width + gap, gap);
+    canvas.height = Math.max(...shots.map((s) => s.height)) + gap * 2 + 30;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#111113";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = "600 22px system-ui";
+    let x = gap;
+    shots.forEach((s, i) => {
+      ctx.fillStyle = "#c9c9d0";
+      ctx.fillText(`${parseInt(this.views[i].style.width)} px`, x, gap + 12);
+      ctx.drawImage(s, x, gap + 30);
+      x += s.width + gap;
+      s.close();
+    });
+    return canvas.toDataURL("image/png");
+  }
+  close() {
+    if (!this.layer) return;
+    this.layer.remove();
+    this.layer = null;
+    this.views = [];
+    if (!--screensOpen) ChromeUtils.unregisterWindowActor("PouleyEcrans");
+  }
+}
+
 this.pouleyPrivate = class extends ExtensionAPI {
   onShutdown() {}
 
@@ -1365,6 +1455,8 @@ this.pouleyPrivate = class extends ExtensionAPI {
     const tabManager = extension.tabManager;
     let errorWatch = null;
     context.callOnClose({ close() { errorWatch?.stop(); } });
+    let screens = null;
+    context.callOnClose({ close() { screens?.close(); } });
 
     // Chaque nouvelle fenêtre reçoit la barre PouleyPwolu.
     const onWindow = {
@@ -1731,6 +1823,33 @@ this.pouleyPrivate = class extends ExtensionAPI {
           errorWatch?.stop();
           const build = Number(Services.sysinfo.getProperty("build", 0));
           return { errors, system: `Windows ${build >= 22000 ? 11 : 10} (${build})` };
+        },
+
+        async togglePhone(tabId) {
+          const tab = tabManager.get(tabId).nativeTab;
+          for (const [name, size] of [["width", 390], ["height", 844]]) {
+            const pref = "devtools.responsive.viewport." + name;
+            if (!Services.prefs.prefHasUserValue(pref)) Services.prefs.setIntPref(pref, size);
+          }
+          const { require } = ChromeUtils.importESModule("resource://devtools/shared/loader/Loader.sys.mjs");
+          await require("devtools/client/responsive/manager").toggle(tab.documentGlobal, tab, { trigger: "menu" });
+        },
+
+        // Appelé par pages/ecrans.js seulement : les vues vivent et meurent avec cette page.
+        async screens(task, data) {
+          if (task === "open") {
+            if (!context.xulBrowser || !context.uri.filePath.endsWith("/pages/ecrans.html")) throw new ExtensionUtils.ExtensionError("Page refusée");
+            screens?.close();
+            screens = new Screens(context.xulBrowser, data.url, data.boxes);
+          } else if (task === "close") {
+            screens?.close();
+            screens = null;
+          } else if (screens) {
+            if (task === "sync") screens.sync = !!data.on;
+            if (task === "place") screens.place(data.boxes);
+            if (task === "reload") screens.load();
+            if (task === "capture") return screens.capture();
+          }
         },
 
         async clearSiteCache(tabId, origin) {

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Aperçu multi-écrans</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="ecrans.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Aperçu multi-écrans <span class="tag" id="site"></span></h1>
+    <span class="grow"></span>
+    <span id="status" role="status"></span>
+    <label class="link"><input type="checkbox" id="sync" checked>Défilement lié</label>
+    <button class="btn sm" id="reload">Recharger</button>
+    <button class="btn sm primary" id="shot">Capturer</button>
+  </header>
+  <main id="views"></main>
+  <footer>Chaque vue charge la page une fois et réagit seule aux clics. Simule une taille d’écran, pas Safari ni un vrai téléphone.</footer>
+  <script type="module" src="ecrans.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>
