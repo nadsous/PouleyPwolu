@@ -109,6 +109,7 @@ ACTIONS['test-clair'] = () => commands['settings.set']({ theme: 'light' });
         profile = Path(tmp) / 'profile'
         (profile / 'captures').mkdir(parents=True)
         (profile / 'user.js').write_text('user_pref("devtools.console.stdout.chrome", true);\n'
+                                           # Ctrl+S télécharge pour de vrai : jamais dans le dossier de l'utilisateur.
                                            'user_pref("browser.download.folderList", 2);\n'
                                            f'user_pref("browser.download.dir", {json.dumps(str(profile / "recus"))});\n'
                                            'user_pref("browser.download.useDownloadDir", true);\nuser_pref("browser.download.always_ask_before_handling_new_types", false);\n'
