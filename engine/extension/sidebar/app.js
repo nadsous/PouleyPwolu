@@ -96,9 +96,14 @@
     try { name = decodeURIComponent(file.split(/[?#]/)[0].split('/').pop() || ''); } catch { name = ''; }
     return { ext, file, name };
   }
+  // Règles réseau actives (core/regles.js) dont ce site ou un domaine parent est le départ.
+  const rulesOn = (url) => {
+    const host = /^https?:/.test(url || '') ? new URL(url).hostname : '';
+    return host ? Object.entries(snap.rules || {}).reduce((n, [site, k]) => n + (host === site || host.endsWith('.' + site) ? k : 0), 0) : 0;
+  };
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
-    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans' }[host] || 'PouleyPwolu';
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -200,6 +205,12 @@
       envBtn.title = `Environnement : ${env.name} (${env.origin})\nClic : ouvrir cette page ailleurs`;
       envBtn.setAttribute('aria-label', 'Environnement ' + env.name + ', changer');
     }
+
+    const active = cur ? rulesOn(cur.rec.url) : 0;
+    const rulesBtn = $('#btn-rules');
+    rulesBtn.hidden = !active;
+    rulesBtn.textContent = active + (active > 1 ? ' règles' : ' règle');
+    rulesBtn.title = 'Règles réseau actives sur ce site\nClic : les voir ou tout couper';
 
     // Capture & superposition (dans la barre d'adresse)
     const curFloating = !!(cur && rt.floating);
@@ -327,6 +338,7 @@
     if (env) el.append(h('span', { class: 'env-tag', style: { '--e': env.color }, title: env.name + ' · ' + env.origin }, h('i', { class: 'env-dot' }), h('span', { class: 'env-name' }, env.name)));
     // Un assistant IA (extension) pilote cet onglet : son logo, et un clic l'arrête.
     const agent = rt.agent && (snap.userExtensions || []).find((e) => e.id === rt.agent);
+    if (rulesOn(rec.url)) el.append(h('span', { class: 'rules-tag', role: 'img', 'aria-label': 'Règles réseau actives', title: 'Règles réseau actives' }));
     if (agent) {
       el.classList.add('piloted');
       el.append(h('button', {
@@ -410,7 +422,7 @@
   // Les raccourcis doivent mettre à jour les onglets sans animation ni lecture de géométrie.
   let tabsSig = '';
   function renderTabs(p) {
-    const sig = JSON.stringify([p.id, snap.currentTabId, p.groups || [], p.environments, snap.split && splitActive(), (snap.userExtensions || []).length,
+    const sig = JSON.stringify([p.id, snap.currentTabId, p.groups || [], p.environments, snap.rules, snap.split && splitActive(), (snap.userExtensions || []).length,
       p.tabs.map((t) => { const r = rtOf(t.id); return [t.id, t.title, t.url, t.favicon, t.pinned, t.groupId, t.ephemeral, r.awake, r.loading, r.badge, r.audible, r.muted, r.floating, r.agent]; })]);
     if (sig === tabsSig) return;
     tabsSig = sig;
@@ -893,6 +905,8 @@
       { label: 'Outils de développement', icon: 'code', run: () => api.cmd('tab.devtools') },
       { label: 'Voir comme sur un téléphone', icon: 'code', run: () => api.cmd('tab.phone') },
       { label: 'Aperçu multi-écrans', icon: 'code', run: () => api.cmd('tab.screens') },
+      { label: 'Règles réseau : bloquer, rediriger, en-têtes', icon: 'code', run: () => api.cmd('rules.open') },
+      Object.keys(snap.rules || {}).length ? { label: 'Couper toutes les règles réseau', icon: 'code', run: () => api.cmd('rules.off') } : null,
     ];
     if (snap.cometAvailable) list.push({ label: 'Ouvrir cette page dans Comet', icon: 'comet', run: () => api.cmd('tab.openInComet') });
     const here = current();
@@ -1260,6 +1274,7 @@
           { label: 'Outils de développement', cmd: 'dev --outils', run: () => api.cmd('tab.devtools') },
           { label: 'Voir comme sur un téléphone', cmd: 'dev --telephone', run: () => api.cmd('tab.phone') },
           { label: 'Aperçu multi-écrans', cmd: 'dev --ecrans', run: () => api.cmd('tab.screens') },
+          { label: 'Règles réseau', cmd: 'dev --regles', run: () => api.cmd('rules.open') },
           { label: 'Code source', cmd: 'dev --source', run: () => api.cmd('dev.source') },
           { label: 'Rapport de la page (JSON)', cmd: 'dev --rapport', run: () => api.cmd('dev.report') },
           { label: 'Couper / remettre le JavaScript du site', cmd: 'dev --javascript', run: () => api.cmd('dev.javascript') },
@@ -3032,6 +3047,7 @@
   });
   $('#empty-search').onclick = () => openPalette('new');
   $('#shield').onclick = () => openInspectorTab('privacy');
+  $('#btn-rules').onclick = () => api.cmd('rules.menu');
   $('#btn-inspector').onclick = () => toggleInspector();
   $('#btn-settings').onclick = () => openSettings();
   $('#btn-add-space').onclick = () => openPoulaillerEditor(null);

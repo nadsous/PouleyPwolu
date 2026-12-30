@@ -2187,3 +2187,8 @@ button.audit-row:active { transform: scale(0.985); }
 .share-txt small, .share-txt span { color: var(--muted); font-size: 12px; }
 .share-txt b { color: var(--bright); }
 .share-txt span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ───────────── Règles réseau (core/regles.js) : témoin tant qu'une règle agit sur le site */
+.rules-tool[hidden] { display: none; }
+body .toolbar .tool.rules-tool, body.glass .toolbar .tool.rules-tool { flex: 0 0 auto; width: auto; padding: 0 10px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--bright); background: color-mix(in srgb, #fe7146 22%, var(--tray)); border-color: color-mix(in srgb, #fe7146 50%, transparent); }
+.rules-tag { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #fe7146; }

@@ -20,6 +20,8 @@ Ctrl+T et le bouton + ouvrent la page de recherche. Sous la recherche, **Ajouter
 
 **Tailles d’écran** : palette (Ctrl+K) ou Paramètres → Développeurs. « Voir comme sur un téléphone » ouvre et quitte le mode adaptatif de Firefox. « Aperçu multi-écrans » montre la page à trois largeurs modifiables, avec défilement lié et capture en une image. Ce sont de vraies vues du navigateur : les protections du site restent en place. Test : `python -B scripts/test-ecrans.py`.
 
+**Règles réseau** : palette (Ctrl+K) ou Paramètres → Développeurs. Bloque, redirige, ajoute ou retire un en-tête pour un seul site de départ, tous ports et sous-domaines compris. Une règle dure jusqu’à la fermeture, sauf avec « Garder ». Un témoin reste visible sur le site concerné, avec « Tout couper ». Le bouclier utilise les règles dynamiques de `declarativeNetRequest` en priorité 2 ; les règles réseau sont des règles de session en priorité 1 : le bouclier l’emporte toujours. Tests : `node --test scripts/test-regles.mjs` et `python -B scripts/test-regles.py`.
+
 **Boîte à outils** : dans la palette (Ctrl+K) ou le nouvel onglet, `=` liste les outils : `=uuid`, `=date`, `=b64`, `=b64d`, `=url`, `=urld`, `=jwt`, `=sha256`, `=couleur`. Entrée copie le résultat. Tout est calculé par `lib/outils.js` ; une saisie d’outil, même fausse, n’est envoyée ni à un moteur ni à une IA. Tests : `node --test scripts/test-outils.mjs` et `python -B scripts/test-outils.py`.
 Ctrl+E ouvre ou ferme l’assistant sélectionné dans les réglages. Maj+Entrée pose
 une question à l’IA sélectionnée dans le nouvel onglet. Si un moteur IA est le
