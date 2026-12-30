@@ -125,6 +125,34 @@ if (!globalThis.pouleyLecteurTest) win.setTimeout(async () => {
     await seen('#title', 'Ce format n’est pas encore pris en charge.');
     await seen('#rescue', 'Télécharger');
     await shot('erreur');
+
+    // Documents du web : lien direct, type vague, pièce jointe, cookie strict, page HTML laissée tranquille.
+    const load = url => tabs.selectedBrowser.fixupAndLoadURIString(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+    load('__SITE__/');
+    await until('Site', () => tabs.selectedBrowser.contentTitle === 'PAGE');
+    for (const [path, name, sel, value] of [['guide.pdf', 'guide.pdf', '.texts span', 'Bien démarrer'], ['carnet.docx?v=2', 'carnet.docx', '.paper h1', 'Le carnet du poulailler'],
+      ['joint/guide.pdf', 'piece jointe.pdf', '.texts span', 'Bien démarrer'], ['prive/ponte.csv', 'ponte.csv', '.sheet td', 'Blanche']]) {
+      load('__SITE__/' + path);
+      await seen('#name', name);
+      await seen(sel, value);
+      await seen('#from', '__SITE__'.replace('http://', ''));
+    }
+    await shot('web');
+    load('__SITE__/absent.pdf');
+    await until('Page HTML', () => tabs.selectedBrowser.currentURI.spec === '__SITE__/absent.pdf' && tabs.selectedBrowser.contentTitle === 'PAGE');
+
+    // Réglage désactivé : simple téléchargement, puis « Lire » depuis la liste.
+    command('test-telecharger');
+    await wait(400);
+    load('__SITE__/guide.pdf');
+    const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs');
+    await until('Téléchargé', async () => (await (await Downloads.getList(Downloads.ALL)).getAll()).some(d => d.succeeded && d.target.path.endsWith('guide.pdf')));
+    command('test-telechargements');
+    await seen('.acts .btn', 'Lire');
+    await shot('telechargements');
+    await ask(page, 'click', '.acts .btn', 'Lire');
+    await seen('#name', 'guide.pdf');
+    await seen('.texts span', 'Bien démarrer');
     console.log('POULEY_TEST_OK');
   } catch (error) {
     console.error('POULEY_TEST_ERROR', String(error), error.stack);

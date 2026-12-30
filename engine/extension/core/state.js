@@ -33,6 +33,7 @@ export const DEFAULT_STATE = {
     privacyAlerts: false,
     quietRequests: true,
     downloadAlerts: false,
+    openDocuments: true, // PDF et documents du web dans le lecteur (core/lecteur.js)
     notifVolume: 0.6,
     theme: 'nads', // nads | light
     shieldLevel: 'strict', // off | standard | strict

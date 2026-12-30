@@ -1995,6 +1995,17 @@ this.pouleyPrivate = class extends ExtensionAPI {
         },
 
         // ── Fenêtre Tor
+        // Contenu d'un fichier téléchargé, pour le lecteur. Seulement un fichier de la liste des
+        // téléchargements, dans un format que le lecteur ouvre.
+        async readDownload(path) {
+          const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+          const list = await (await Downloads.getList(Downloads.ALL)).getAll();
+          if (!list.some((d) => d.succeeded && d.target.path === path) || !/\.(pdf|docx|docm|dotx|xlsx|xlsm|odt|ott|ods|rtf|csv|tsv|txt|md|markdown|log)$/i.test(path)) throw new ExtensionError("Fichier non autorisé.");
+          const { size } = await IOUtils.stat(path).catch(() => { throw new ExtensionError("Ce fichier n’est plus sur l’ordinateur."); });
+          if (size > 200e6) throw new ExtensionError("Ce fichier dépasse 200 Mo.");
+          return (await IOUtils.read(path)).buffer;
+        },
+
         async torStatus() {
           return { state: tor.state, progress: tor.progress, error: tor.error, windows: torWindows().length };
         },

@@ -128,6 +128,10 @@ pref("network.http.speculative-parallel-limit", 0);
 pref("browser.urlbar.speculativeConnect.enabled", false);
 pref("browser.places.speculativeConnect.enabled", false);
 
+// ── Documents ──
+// Les PDF s'ouvrent dans le lecteur de PouleyPwolu (core/lecteur.js), pas dans pdf.js.
+pref("pdfjs.disabled", true);
+
 // ── Mémoire ─────────────────────────────────────────────────────────────────
 // Les onglets inutilisés sont déchargés quand la mémoire manque.
 pref("browser.tabs.unloadOnLowMemory", true);

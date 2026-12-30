@@ -1,6 +1,8 @@
 // Page Téléchargements (pouley://telechargements, Ctrl+J) : chrome.downloads, progression
 // en direct, ouvrir, afficher dans le dossier, pause / reprise / annulation, réessayer,
 // retirer de la liste ou supprimer le fichier.
+import { readable } from '../lib/documents.js';
+
 (() => {
   const $ = (id) => document.getElementById(id);
   const list = $('list');
@@ -64,6 +66,7 @@
       r.classList.add(d.exists === false ? 'gone' : 'done');
       meta.append(el('span', 'chip st', d.exists === false ? 'supprimé' : 'terminé'), el('span', null, size(d.fileSize || d.totalBytes)));
       if (d.exists !== false) {
+        if (readable(name)) { const read = button('Lire', () => chrome.runtime.sendMessage({ type: 'lecteur.download', id: d.id })); read.title = 'Ouvrir dans PouleyPwolu'; acts.append(read); }
         acts.append(button('Ouvrir', () => chrome.downloads.open(d.id)), button('Dossier', () => chrome.downloads.show(d.id)),
           button('Supprimer', async () => { if (!confirm('Supprimer « ' + name + ' » de l’ordinateur ?')) return; await chrome.downloads.removeFile(d.id).catch(() => {}); toast('Fichier supprimé'); load(); }, 'danger'));
       }
