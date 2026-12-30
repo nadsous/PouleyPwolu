@@ -37,8 +37,6 @@ async function applyClearOnExit() {
   else await cs.clear({}).catch(() => {});
 }
 
-const ALL_DATA = { appcache: true, cache: true, cacheStorage: true, cookies: true, fileSystems: true, indexedDB: true, localStorage: true, serviceWorkers: true, webSQL: true };
-
 // Démarrage du navigateur : le cache des pages de la session précédente est effacé.
 chrome.runtime.onStartup.addListener(async () => {
   await ready;
@@ -126,7 +124,12 @@ Object.assign(commands, {
     return { totalMb: null, gpuMb: null, freePct: await freePct(), tabs };
   },
   'data.clearAll': async () => {
-    await chrome.browsingData.remove({}, ALL_DATA);
+    const win = await chrome.windows.getLastFocused();
+    if (!await P.confirm(win.id, 'Effacer les données de tous les sites ?', 'Cookies, stockage et caches de tous les sites seront supprimés. Tu seras déconnecté partout.', 'Tout effacer')) return;
+    try { await P.clearAllSiteData(); } catch (err) {
+      console.error('[effacer tout]', err);
+      return sendUi('toast', { text: 'L’effacement a échoué ou n’est pas complet. Réessaie, ou redémarre PouleyPwolu.' });
+    }
     sendUi('toast', { text: 'Cookies, caches et données des sites effacés.' });
   },
   'browser.default': async () => {

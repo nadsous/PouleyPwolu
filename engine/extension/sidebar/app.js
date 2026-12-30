@@ -832,8 +832,11 @@
       { label: 'Inspecter le site (vie privée, technos, couleurs)', icon: 'inspecter', run: () => toggleInspector(true) },
       inChromiumBar() ? { label: 'Historique', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://historique' }) } : null,
       inChromiumBar() ? { label: 'Téléchargements', icon: 'oeuf', run: () => api.cmd('tab.new', { url: 'pouley://telechargements' }) } : null,
-      inChromiumBar() ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
-      inChromiumBar() ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,
+      snap.chromium ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
+      snap.chromium ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,
+      snap.chromium ? { label: 'Vider le cache du site et recharger', icon: 'effacer', run: () => api.cmd('dev.hardReload') } : null,
+      snap.chromium ? { label: 'Effacer les données du site (cookies, stockage…)', icon: 'effacer', run: () => api.cmd('dev.clearSite') } : null,
+      snap.chromium ? { label: 'Couper / remettre le JavaScript du site', icon: 'code', run: () => api.cmd('dev.javascript') } : null,
       inChromiumBar() ? { label: 'Réglages en JSON (pouley.json)', icon: 'outils', run: () => openSettings('json') } : null,
       { label: 'Projets IA, notes et routines', icon: 'ia', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
       { label: 'Journal des accès IA et coffre', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
@@ -1183,7 +1186,8 @@
       ].filter(Boolean);
       case 'dev': return [
         { type: 'bool', set: 'jsonViewer', name: 'visionneuse_json', label: 'Visionneuse JSON', help: 'Les pages qui renvoient du JSON (API, fichiers .json) s’affichent en arbre coloré : replier, filtrer, copier le chemin d’une clé (clic sur la clé), vue formatée ou brute.' },
-        { type: 'actions', help: 'La page affichée :', items: [
+        { type: 'actions', help: 'Le dernier site affiché :', items: [
+          { label: 'Outils de développement', cmd: 'dev --outils', run: () => api.cmd('tab.devtools') },
           { label: 'Code source', cmd: 'dev --source', run: () => api.cmd('dev.source') },
           { label: 'Rapport de la page (JSON)', cmd: 'dev --rapport', run: () => api.cmd('dev.report') },
           { label: 'Couper / remettre le JavaScript du site', cmd: 'dev --javascript', run: () => api.cmd('dev.javascript') },

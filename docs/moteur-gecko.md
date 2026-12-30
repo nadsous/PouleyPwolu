@@ -166,6 +166,16 @@ Le test vérifie les onglets Historique et Téléchargements, les marque-pages,
 le survol de la barre masquée et les changements de position. Il laisse les
 profils existants et le navigateur en cours intacts.
 
+### Tester les outils développeurs
+
+`python -B scripts/test-dev.py` ouvre deux serveurs locaux dans un profil jetable. Le test
+vérifie que « Vider le cache » et « Effacer les données du site » ne touchent que le site
+visé, qu’un échec est annoncé et que les outils de développement s’ouvrent. Lance les
+recettes Gecko l’une après l’autre.
+
+L’effacement porte sur l’adresse exacte, port compris. Les cookies ignorent le port : ceux de
+`localhost` sont communs à tous les serveurs locaux, et la confirmation le rappelle.
+
 ### Tester la barre sur un petit écran
 
 `python -B scripts/test-barre-etroite.py [dossier]` mesure la barre à 200, 264 et 380 px, en
@@ -201,6 +211,10 @@ Changer `firefox`, `url` et `sha256` dans `engine/source.lock.json` (empreintes 
    fenêtres privées passent par Tor. Ponts (pays qui bloquent Tor) : plus tard.
    - `tor.exe` du Tor Project (BSD-3) fourni avec PouleyPwolu, lancé seulement à
      l'ouverture d'une fenêtre Tor (barre de connexion), arrêté à sa fermeture ;
+   - port SOCKS libre choisi à chaque démarrage et dossier `tor` dans le dossier local du
+     profil : deux PouleyPwolu peuvent ouvrir Tor en même temps. Si Tor s'arrête, ses fenêtres
+     ne chargent plus rien. Rien n'y part en direct, même `localhost` ou un site de la liste
+     « Pas de proxy pour » : ces adresses sont refusées. Test avec un faux Tor local : `python -B scripts/test-tor.py` ;
    - seul le trafic de cette fenêtre passe par Tor (proxy SOCKS, DNS compris : les sites
      `.onion` fonctionnent), le reste de la navigation garde sa vitesse ;
    - dans cette fenêtre : protection contre l'empreinte (`resistFingerprinting` des

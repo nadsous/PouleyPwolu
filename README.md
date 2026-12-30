@@ -68,7 +68,7 @@ Si PouleyPwolu t’est utile, une étoile sur GitHub aide les autres à le déco
 
 ## In English
 
-**PouleyPwolu is a privacy-focused Windows x64 browser built on Gecko.** The French interface includes vertical tabs, nested workspaces, split views, Firefox extensions and quiet tracker blocking. Run a project locally with Ollama or share one brief for an hour with Codex or Claude Code through the [MCP server](docs/mcp.md). Agent browsing uses a separate profile.
+**PouleyPwolu is a privacy-focused Windows x64 browser built on Gecko.** The French interface includes vertical tabs, nested workspaces, split views, Firefox extensions and quiet tracker blocking. Run a project locally with Ollama or share one brief for an hour with Codex or Claude Code through the [MCP server](docs/mcp.en.md). Agent browsing uses a separate profile.
 
 [Download the Windows build](https://github.com/nadsous/PouleyPwolu/releases/latest) · [Start contributing](CONTRIBUTING.md#english) · [File an issue](https://github.com/nadsous/PouleyPwolu/issues/new/choose)
 
