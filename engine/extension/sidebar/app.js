@@ -85,7 +85,7 @@
   const rtOf = (id) => (snap && snap.runtime[id]) || { awake: false };
   const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
   const isInternal = (url) => /^pouley:/.test(url || '');
-  // Page d'une extension préinstallée (ex. lecteur NadsPDF) : nom + fichier ouvert.
+  // Page d'une extension préinstallée : nom + fichier ouvert.
   function extPage(url) {
     const m = /^chrome-extension:\/\/([a-p]{32})\//.exec(url || '');
     if (!m || !snap || !snap.extensions) return null;
@@ -103,7 +103,7 @@
   };
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
-    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions' }[host] || 'PouleyPwolu';
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions', lecteur: 'Document' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -318,7 +318,7 @@
     const rt = rtOf(rec.id);
     const active = snap.currentTabId === rec.id;
     const xpage = extPage(rec.url);
-    const title = isInternal(rec.url) ? internalTitle(rec.url) : xpage ? (xpage.name || xpage.ext.name) + (xpage.name ? ' · ' + xpage.ext.name : '') : (rec.title && !(rec.title === 'Nouvel onglet' && /^https?:/.test(rec.url)) ? rec.title : hostOf(rec.url) || rec.url);
+    const title = isInternal(rec.url) ? (/^pouley:\/\/lecteur\b/.test(rec.url) && rec.title) || internalTitle(rec.url) : xpage ? (xpage.name || xpage.ext.name) + (xpage.name ? ' · ' + xpage.ext.name : '') : (rec.title && !(rec.title === 'Nouvel onglet' && /^https?:/.test(rec.url)) ? rec.title : hostOf(rec.url) || rec.url);
     const el = h('div', {
       class: `tab${active ? ' active' : ''}${rt.awake ? '' : ' asleep'}${rec.ephemeral ? ' ephemeral' : ''}`,
       draggable: 'true', tabindex: '0', role: 'group', 'aria-label': title,
@@ -889,8 +889,7 @@
       { label: 'Mettre le site en superposition / le ramener', icon: 'superposition', run: () => api.cmd('tab.float') },
       { label: 'Mettre côte à côte avec un autre site', icon: 'cote', run: () => setTimeout(() => openPalette('split'), 120) },
       { label: 'Quitter le côte à côte', icon: 'cote', run: () => api.cmd('split.end') },
-      { label: 'Ouvrir NadsPDF', icon: 'page', run: () => api.cmd('ext.nadspdf.open') },
-      { label: 'Ouvrir un PDF de l’ordinateur dans NadsPDF', icon: 'page', run: () => api.cmd('ext.nadspdf.openFile') },
+      { label: 'Ouvrir un document', icon: 'page', run: () => api.cmd('lecteur.openFile') },
       { label: 'Extensions', icon: 'extension', run: () => openSettings('extensions') },
       { label: 'Ranger les onglets en groupes d’œufs', icon: 'oeuf', run: () => groupAuto() },
       { label: 'Nouveau groupe d’œufs avec cet onglet', icon: 'oeuf', run: async () => { if (!snap.currentTabId) return; const id = await api.cmd('group.create', { tabIds: [snap.currentTabId] }); setTimeout(() => { const g = (activeP().groups || []).find((x) => x.id === id); if (g) openGroupEditor(g); }, 150); } },
@@ -1327,12 +1326,9 @@
         chromium ? { type: 'actions', help: 'Les extensions viennent d’addons.mozilla.org, vérifiées par Mozilla.', items: [
           { label: 'Gérer toutes les extensions', cmd: 'extensions', run: () => { api.cmd('tab.new', { url: 'chrome://extensions' }); } },
         ] } : null,
-        { type: 'actions', help: 'NadsPDF ouvre automatiquement les PDF du web. Pour un fichier de ton ordinateur :', items: [
-          { label: 'Ouvrir NadsPDF', cmd: 'nadspdf', run: () => { closeOverlay(); api.cmd('ext.nadspdf.open'); } },
-          { label: 'Ouvrir un PDF de l’ordinateur', cmd: 'nadspdf --fichier', run: () => { closeOverlay(); api.cmd('ext.nadspdf.openFile'); } },
+        { type: 'actions', help: 'Lis un document Word ou un fichier texte de ton ordinateur, sans l’envoyer nulle part.', items: [
+          { label: 'Ouvrir un document', cmd: 'lecteur', run: () => { closeOverlay(); api.cmd('lecteur.open'); } },
         ] },
-        snap.nadspdfApp ? { type: 'info', name: 'application_nadspdf', label: 'Application NadsPDF', value: 'Installée',
-          help: 'Les PDF téléchargés proposent « Ouvrir dans NadsPDF » pour les éditer dans l’application complète.' } : null,
       ].filter(Boolean);
       case 'apropos': {
         const u = snap.update || { status: 'idle' };
@@ -1661,7 +1657,7 @@
     // Les titres, compteurs du bouclier et états des onglets changent très souvent.
     // Conserver les contrôles en place tant que leur contenu est identique.
     const signature = JSON.stringify([settingsFile, settingsView, settingsQuery, st, snap.vault,
-      snap.extensions, snap.userExtensions, snap.defaultBrowser, snap.update, snap.security, snap.nadspdfApp]);
+      snap.extensions, snap.userExtensions, snap.defaultBrowser, snap.update, snap.security]);
     if (signature === ide.signature) return;
     ide.signature = signature;
     const focus = document.activeElement;
@@ -2192,7 +2188,7 @@
       title: done ? 'Œuf pondu 🥚' : null,
       progress: !done && !failed && d.total ? d.received / d.total : null,
       timeout: done || failed ? 6000 : 0,
-      action: done ? (d.nadspdf ? { label: 'Ouvrir dans NadsPDF', run: () => api.cmd('download.nadspdf', d.id) } : { label: 'Afficher', run: () => api.cmd('download.show', d.id) }) : null,
+      action: done ? { label: 'Afficher', run: () => api.cmd('download.show', d.id) } : null,
     });
   });
   api.on('fullscreen', (on) => document.body.classList.toggle('fullscreen-html', on));

@@ -24,6 +24,8 @@ Ctrl+T et le bouton + ouvrent la page de recherche. Sous la recherche, **Ajouter
 
 **Sessions séparées** : « Sessions » dans la palette (Ctrl+K) en crée une, puis clic droit sur un onglet → « Rouvrir dans une session ». Cookies, stockage et cache sont séparés ; l’adresse IP, l’historique, les mots de passe et les extensions restent communs. Un onglet éphémère reçoit une session jetable, effacée à sa fermeture ou au démarrage suivant. Test : `python -B scripts/test-sessions.py`.
 
+**Lecteur de documents** (`pages/lecteur.html`) : « Ouvrir un document » dans la palette, ou un fichier déposé sur la page. Il lit Word (`.docx`) et les fichiers texte. Tout se passe sur l’ordinateur : aucune image distante, macro ou objet incorporé n’est chargé, et les liens ne s’ouvrent qu’au clic. Les convertisseurs de `lecteur/` rendent un arbre simple, et `lecteur/vue.js` est le seul à créer des éléments, avec des balises et des styles en liste fermée. Tests : `node --test scripts/test-lecteur.mjs` et `python -B scripts/test-lecteur.py`.
+
 **Boîte à outils** : dans la palette (Ctrl+K) ou le nouvel onglet, `=` liste les outils : `=uuid`, `=date`, `=b64`, `=b64d`, `=url`, `=urld`, `=jwt`, `=sha256`, `=couleur`. Entrée copie le résultat. Tout est calculé par `lib/outils.js` ; une saisie d’outil, même fausse, n’est envoyée ni à un moteur ni à une IA. Tests : `node --test scripts/test-outils.mjs` et `python -B scripts/test-outils.py`.
 Ctrl+E ouvre ou ferme l’assistant sélectionné dans les réglages. Maj+Entrée pose
 une question à l’IA sélectionnée dans le nouvel onglet. Si un moteur IA est le

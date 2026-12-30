@@ -6,12 +6,11 @@ import { parseRepo } from './repo.js';
 // Repris de src/main/main.js.
 import {
   store, commands, runtime, byChrome, findTab, current, sendUi, scheduleBroadcast, popupMenu,
-  snapshotExtra, ensureView, mainWindow, activateTab, activePoulailler, openTab, ready, floatWindows, extBadges, userExtensions,
+  snapshotExtra, ensureView, mainWindow, activateTab, activePoulailler, openTab, openPage, ready, floatWindows, extBadges, userExtensions,
 } from './main.js';
 
 const S = () => store.state.settings;
 const P = chrome.pouleyPrivate; // absent si le moteur est plus ancien que l'extension
-const NADSPDF = 'chrome-extension://hjbgmlcjbnphhblmmhbjdjmflejflnfh/index.html?lite=1&lang=fr';
 const chromeIdOf = (recId) => { const rt = runtime.get(recId); return rt && rt.chromeId != null ? rt.chromeId : null; };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -491,10 +490,9 @@ Object.assign(commands, {
     setTimeout(() => pollMedia().catch(() => {}), 250);
   },
   'media.open': () => { if (mediaTab) activateTab(mediaTab); },
-  // NadsPDF, préinstallé (engine/rebrand.py) : ouvrir le lecteur, ou un PDF de l'ordinateur
-  // depuis son propre bouton « Ouvrir ».
-  'ext.nadspdf.open': () => openTab({ url: NADSPDF }),
-  'ext.nadspdf.openFile': () => openTab({ url: NADSPDF }),
+  // Lecteur de documents (pages/lecteur.html) ; openFile met le bouton « Choisir un fichier » sous la main.
+  'lecteur.open': () => openPage('lecteur'),
+  'lecteur.openFile': () => openPage('lecteur', '#choisir'),
   'tab.copyUrl': () => { const f = current() && findTab(current()); if (f) sendUi('clipboard', f.rec.url); },
   'tab.pinnedMenu': () => {
     const p = activePoulailler();
