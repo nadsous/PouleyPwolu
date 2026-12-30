@@ -58,6 +58,7 @@ async function show(next, password, origin = '') {
     $('name').textContent = $('name').title = file.name;
     $('from').textContent = from ? new URL(from).host : '';
     $('from').title = from;
+    $('other').hidden = !(doc.pdf && from);
     if (!doc.sheets && !doc.pdf) note(doc.note);
     $('empty').hidden = true;
     $('view').hidden = $('bar').hidden = false;
@@ -199,6 +200,7 @@ $('print').onclick = async () => {
   view.printing = true;
   try { if (await view.printable((n, count) => note(`Préparation de l’impression : ${n} / ${count}`))) { note(before); print(); } } catch (e) { note(e.message); } finally { view.printing = false; view.printed(); }
 };
+$('other').onclick = () => chrome.runtime.sendMessage({ type: 'lecteur.firefox', url: from });
 $('save').onclick = $('rescue').onclick = save;
 $('open').onclick = $('choose').onclick = () => $('file').click();
 $('file').onchange = () => { show($('file').files[0]); $('file').value = ''; };

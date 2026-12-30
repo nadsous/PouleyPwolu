@@ -1326,7 +1326,7 @@
         chromium ? { type: 'actions', help: 'Les extensions viennent d’addons.mozilla.org, vérifiées par Mozilla.', items: [
           { label: 'Gérer toutes les extensions', cmd: 'extensions', run: () => { api.cmd('tab.new', { url: 'chrome://extensions' }); } },
         ] } : null,
-        { type: 'bool', set: 'openDocuments', name: 'lecteur_documents', label: 'Ouvrir les documents dans PouleyPwolu', help: 'PDF, Word, tableurs et RTF du web s’affichent dans le lecteur. Désactivé : ils se téléchargent.' },
+        { type: 'bool', set: 'openDocuments', name: 'lecteur_documents', label: 'Ouvrir les documents dans PouleyPwolu', help: 'PDF, Word, tableurs et RTF du web s’affichent dans le lecteur. Désactivé : les PDF s’ouvrent dans le lecteur de Firefox, le reste se télécharge.' },
         { type: 'actions', help: 'Lis un PDF, un document Word, OpenDocument, RTF, un tableur ou un fichier texte de ton ordinateur, sans l’envoyer nulle part.', items: [
           { label: 'Ouvrir un document', cmd: 'lecteur', run: () => { closeOverlay(); api.cmd('lecteur.open'); } },
         ] },

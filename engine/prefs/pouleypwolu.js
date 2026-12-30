@@ -129,8 +129,9 @@ pref("browser.urlbar.speculativeConnect.enabled", false);
 pref("browser.places.speculativeConnect.enabled", false);
 
 // ── Documents ──
-// Les PDF s'ouvrent dans le lecteur de PouleyPwolu (core/lecteur.js), pas dans pdf.js.
-pref("pdfjs.disabled", true);
+// Les PDF du web s'ouvrent dans le lecteur de PouleyPwolu (core/lecteur.js). pdf.js reste en
+// secours : cadres, fichiers locaux, envois par POST et bouton « Lecteur Firefox ».
+pref("pdfjs.disabled", false);
 
 // ── Mémoire ─────────────────────────────────────────────────────────────────
 // Les onglets inutilisés sont déchargés quand la mémoire manque.

@@ -138,21 +138,32 @@ if (!globalThis.pouleyLecteurTest) win.setTimeout(async () => {
       await seen('#from', '__SITE__'.replace('http://', ''));
     }
     await shot('web');
+    // Secours : le même PDF dans pdf.js, puis de nouveau dans notre lecteur.
+    load('__SITE__/joint/guide.pdf');
+    await seen('#name', 'piece jointe.pdf');
+    await ask(page, 'click', '#other');
+    await until('pdf.js', () => tabs.selectedBrowser.currentURI.spec === '__SITE__/joint/guide.pdf' && tabs.selectedBrowser.contentPrincipal.originNoSuffix === 'resource://pdf.js');
+    await wait(900);
+    await shot('pdfjs');
+    load('__SITE__/guide.pdf');
+    await seen('#name', 'guide.pdf');
     load('__SITE__/absent.pdf');
     await until('Page HTML', () => tabs.selectedBrowser.currentURI.spec === '__SITE__/absent.pdf' && tabs.selectedBrowser.contentTitle === 'PAGE');
 
-    // Réglage désactivé : simple téléchargement, puis « Lire » depuis la liste.
+    // Réglage désactivé : les PDF vont dans pdf.js, le reste est téléchargé, puis « Lire » depuis la liste.
     command('test-telecharger');
     await wait(400);
     load('__SITE__/guide.pdf');
+    await until('PDF sans notre lecteur', () => tabs.selectedBrowser.currentURI.spec === '__SITE__/guide.pdf' && tabs.selectedBrowser.contentPrincipal.originNoSuffix === 'resource://pdf.js');
+    load('__SITE__/carnet.docx');
     const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs');
-    await until('Téléchargé', async () => (await (await Downloads.getList(Downloads.ALL)).getAll()).some(d => d.succeeded && d.target.path.endsWith('guide.pdf')));
+    await until('Téléchargé', async () => (await (await Downloads.getList(Downloads.ALL)).getAll()).some(d => d.succeeded && d.target.path.endsWith('carnet.docx')));
     command('test-telechargements');
     await seen('.acts .btn', 'Lire');
     await shot('telechargements');
     await ask(page, 'click', '.acts .btn', 'Lire');
-    await seen('#name', 'guide.pdf');
-    await seen('.texts span', 'Bien démarrer');
+    await seen('#name', 'carnet(1).docx'); // Ctrl+S en a déjà enregistré un
+    await seen('.paper h1', 'Le carnet du poulailler');
     console.log('POULEY_TEST_OK');
   } catch (error) {
     console.error('POULEY_TEST_ERROR', String(error), error.stack);

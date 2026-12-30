@@ -113,7 +113,7 @@ ACTIONS['test-clair'] = () => commands['settings.set']({ theme: 'light' });
                                            'user_pref("browser.download.folderList", 2);\n'
                                            f'user_pref("browser.download.dir", {json.dumps(str(profile / "recus"))});\n'
                                            'user_pref("browser.download.useDownloadDir", true);\nuser_pref("browser.download.always_ask_before_handling_new_types", false);\n'
-                                           'user_pref("pdfjs.disabled", true);\n', encoding='ascii')
+                                           'user_pref("pdfjs.disabled", false);\n', encoding='ascii')
         try:
             result = subprocess.run(
                 [binary / 'pouleypwolu.exe', '-headless', '-no-remote', '-profile', profile, 'about:blank'],
