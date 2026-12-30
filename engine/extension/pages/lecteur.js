@@ -1,7 +1,7 @@
 // Lecteur de documents (pouley://lecteur). La conversion est dans lecteur/, cette page ne fait
 // que l'affichage : tout se passe sur l'ordinateur, sans requête.
 import { openDocument, MAX_FILE } from '../lecteur/ouvrir.js';
-import { build } from '../lecteur/vue.js';
+import { build, el } from '../lecteur/vue.js';
 
 const $ = (id) => document.getElementById(id);
 const LEVELS = [50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
@@ -20,7 +20,7 @@ function message(title, hint, rescue) {
   $('hint').textContent = hint;
   $('rescue').hidden = !rescue;
   $('empty').hidden = false;
-  $('view').hidden = $('bar').hidden = $('note').hidden = true;
+  $('view').hidden = $('bar').hidden = $('note').hidden = $('sheets').hidden = true;
   document.body.classList.add('vide');
 }
 
@@ -37,14 +37,18 @@ async function show(next) {
     if (mine !== turn) return;
     const old = urls;
     urls = [];
-    const paper = document.createElement('article');
-    paper.className = 'paper' + (doc.nodes[0]?.tag === 'pre' ? ' text' : '');
-    paper.append(...doc.nodes.map((n) => build(n, document, urls)));
-    $('view').replaceChildren(paper);
+    if (doc.sheets) tabs(doc.sheets);
+    else {
+      const paper = document.createElement('article');
+      paper.className = 'paper' + (doc.nodes[0]?.tag === 'pre' ? ' text' : '');
+      paper.append(...doc.nodes.map((n) => build(n, document, urls)));
+      $('view').replaceChildren(paper);
+    }
+    $('sheets').hidden = !(doc.sheets?.length > 1);
+    document.body.classList.toggle('grid', !!doc.sheets);
     old.forEach((u) => URL.revokeObjectURL(u));
     $('name').textContent = $('name').title = file.name;
-    $('note').textContent = doc.note || '';
-    $('note').hidden = !doc.note;
+    if (!doc.sheets) note(doc.note);
     $('empty').hidden = true;
     $('view').hidden = $('bar').hidden = false;
     document.body.classList.remove('vide');
@@ -57,6 +61,34 @@ async function show(next) {
     // Nos messages sont en français ; une erreur imprévue du moteur ne l'est pas.
     message(error.constructor === Error ? error.message : 'Ce document n’a pas pu être lu.', file.name, true);
   } finally { clearTimeout(slow); }
+}
+
+function note(text) { $('note').textContent = text || ''; $('note').hidden = !text; }
+
+// Tableur : une feuille affichée à la fois, avec les lettres et les numéros d'un tableur.
+const letters = (i) => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
+function tabs(sheets) {
+  const pick = (i, focus) => {
+    const s = sheets[i];
+    const head = el('tr', {}, [el('th'), ...Array.from({ length: s.width }, (_, x) => el('th', { scope: 'col' }, [letters(x)]))]);
+    const rows = s.rows.map((r, y) => el('tr', {}, [el('th', { scope: 'row' }, [String(y + 1)]), ...r.filter((c) => !c.hidden).map((c) => el('td', { class: c.num ? 'num' : null, colspan: c.span, rowspan: c.down }, c.text ? [c.text] : []))]));
+    $('view').replaceChildren(s.rows.length ? build(el('table', { class: 'sheet' }, [el('thead', {}, [head]), el('tbody', {}, rows)]), document, urls) : build(el('p', { class: 'blank' }, ['Cette feuille est vide.']), document, urls));
+    $('view').scrollTo(0, 0);
+    note(s.more ? 'Feuille très grande : seul le début est affiché. Télécharge le fichier pour tout voir.' : '');
+    buttons.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; });
+    if (focus) buttons[i].focus();
+  };
+  const buttons = sheets.map((s, i) => {
+    const b = document.createElement('button');
+    b.role = 'tab';
+    b.textContent = s.name;
+    b.setAttribute('aria-controls', 'view');
+    b.onclick = () => pick(i);
+    b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); pick((i + d + sheets.length) % sheets.length, true); } };
+    return b;
+  });
+  $('sheets').replaceChildren(...buttons);
+  pick(0);
 }
 
 function setZoom(value) {

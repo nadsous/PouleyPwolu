@@ -5,6 +5,7 @@ import { deflateRawSync } from 'node:zlib';
 import { openDocument, decodeText } from '../engine/extension/lecteur/ouvrir.js';
 import { openZip } from '../engine/extension/lecteur/zip.js';
 import { parseXml } from '../engine/extension/lecteur/xml.js';
+import { formatKind, serialDate } from '../engine/extension/lecteur/office/sheet.js';
 import { plain, safeLink, build } from '../engine/extension/lecteur/vue.js';
 
 const fixture = async (name) => new Uint8Array(await readFile(new URL('fixtures/lecteur/' + name, import.meta.url)));
@@ -131,4 +132,79 @@ test('Texte : UTF-8, sinon Windows-1252, et UTF-16 avec marque', async () => {
   const { nodes } = await openDocument('note.md', new TextEncoder().encode('# <b>Titre</b>'));
   assert.equal(nodes[0].tag, 'pre');
   assert.equal(plain(nodes[0]), '# <b>Titre</b>');
+});
+
+const grid = (sheet) => sheet.rows.map((r) => r.map((c) => (c.hidden ? '·' : c.text)));
+
+test('OpenDocument : titres, styles, listes, fusion, image interne seulement', async () => {
+  const { nodes, note } = await openDocument('ete.odt', await fixture('ete.odt'));
+  assert.deepEqual(texts(nodes, 'h1'), ['Été au poulailler']);
+  const p = all(nodes, 'p')[0];
+  assert.equal(plain(p), 'Un gros œuf  doré');
+  assert.equal(p.props.style['text-align'], 'center');
+  assert.deepEqual(texts(nodes, 'b'), ['gros']);
+  assert.deepEqual(texts(all(nodes, 'ol')[0].kids, 'ul'), ['Détail']);
+  assert.equal(all(nodes, 'ol')[0].kids.length, 2);
+  assert.equal(all(nodes, 'td')[0].props.colspan, 2);
+  assert.equal(all(nodes, 'td').length, 3);
+  assert.equal(all(nodes, 'img').length, 1);
+  assert.doesNotMatch(JSON.stringify(nodes), /traceur/);
+  assert.match(note, /image distante/);
+  assert.equal(all(nodes, 'a')[0].props.href, 'https://example.com/');
+});
+
+test('RTF : accents, Unicode, couleurs, lien, tableau, et rien des groupes cachés', async () => {
+  const { nodes, note } = await openDocument('lettre.rtf', await fixture('lettre.rtf'));
+  assert.deepEqual(texts(nodes, 'h1'), ['L\'été au poulailler']);
+  assert.equal(plain(nodes[1]), 'Un gros œuf € et penché.');
+  assert.equal(nodes[1].props.style['text-align'], 'center');
+  assert.equal(all([nodes[1]], 'span')[0].props.style.color, '#c02020');
+  assert.deepEqual(texts(nodes, 'i'), ['penché']);
+  assert.equal(all(nodes, 'a')[0].props.href, 'https://example.com/');
+  assert.equal(plain(nodes[2]), 'Voir le site.');
+  assert.deepEqual(all(nodes, 'tr').map((r) => texts(r.kids, 'td')), [['a', 'b'], ['c', 'd']]);
+  assert.equal(plain(nodes.at(-1)), 'Fin');
+  assert.doesNotMatch(JSON.stringify(nodes), /Calibri|Secret|89504e47|HYPERLINK/);
+  assert.match(note, /images/);
+  await fails(openDocument('a.rtf', new TextEncoder().encode('{\\rtf1' + '{'.repeat(5000))), /imbriqué/);
+});
+
+test('XLSX : dates, pourcentages, fusion, deux feuilles, aucune formule calculée', async () => {
+  const { sheets } = await openDocument('ponte.xlsx', await fixture('ponte.xlsx'));
+  assert.deepEqual(sheets.map((s) => s.name), ['Ponte', 'Été']);
+  const [head, one, two, , five] = grid(sheets[0]);
+  assert.deepEqual(head, ['Jour', 'Œufs', 'Taux', 'Prix']);
+  assert.deepEqual([one[0], one[1].replace(/\s/g, ' '), one[2].replace(/\s/g, ' ')], ['14/03/2026', '1 234,5', '12,5 %']);
+  assert.equal(one[3] || '', '');
+  assert.equal(two[1], '7');
+  assert.equal(five[0], 'Fusion');
+  assert.deepEqual([sheets[0].rows[4][0].span, sheets[0].rows[4][0].down], [3, 2]);
+  assert.equal(grid(sheets[1])[1][1], 'Seule');
+});
+
+test('Formats de date et de nombre d’Excel', () => {
+  for (const [code, kind] of [['dd/mm/yyyy', 'date'], ['h:mm', 'time'], ['yyyy-mm-dd hh:mm', 'both'], ['0.00%', 'percent'], ['#,##0.00 "dollars"', ''], ['[Red]0.0', ''], ['General', ''], ['mmm', 'date'], ['[h]:mm', 'time']]) assert.equal(formatKind(200, code), kind, code);
+  assert.equal(formatKind(14), 'date');
+  assert.equal(serialDate(1, 'date'), '01/01/1900');
+  assert.equal(serialDate(61, 'date'), '01/03/1900');
+  assert.equal(serialDate(0, 'date', true), '01/01/1904');
+  assert.equal(serialDate(46095.75, 'both'), '14/03/2026 18:00');
+});
+
+test('ODS : fusion, deux feuilles, et un million de lignes vides sans effort', async () => {
+  const { sheets } = await openDocument('ponte.ods', await fixture('ponte.ods'));
+  assert.deepEqual(sheets.map((s) => s.name), ['Ponte', 'Été']);
+  assert.deepEqual(grid(sheets[0]), [['Œufs', 'Large', '·'], ['12,5', '', 'fin']]);
+  assert.equal(sheets[0].more, false);
+});
+
+test('CSV : guillemets, retours à la ligne, séparateur deviné, 10 000 lignes au plus', async () => {
+  const csv = async (name, text) => (await openDocument(name, typeof text === 'string' ? new TextEncoder().encode(text) : text)).sheets[0];
+  assert.deepEqual(grid(await csv('ponte.csv', await fixture('ponte.csv'))), [['Nom', 'Note', 'Œufs'], ['Poule "Rousse"', 'deux\nlignes; ici', '12,5'], ['Blanche', '', '7']]);
+  assert.deepEqual(grid(await csv('a.csv', '\ufeffa,b\n1,"x,y"')), [['a', 'b'], ['1', 'x,y']]);
+  assert.deepEqual(grid(await csv('a.tsv', 'a\tb;c\n')), [['a', 'b;c']]);
+  assert.deepEqual(grid(await csv('a.csv', '"jamais fermé')), [['jamais fermé']]);
+  const long = await csv('a.csv', 'x,y\n'.repeat(12000));
+  assert.equal(long.rows.length, 10000);
+  assert.equal(long.more, true);
 });

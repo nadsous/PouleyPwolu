@@ -23,17 +23,18 @@
   </header>
   <p id="note" role="status" hidden></p>
   <main id="view" tabindex="-1" hidden></main>
+  <div id="sheets" role="tablist" aria-label="Feuilles" hidden></div>
   <section id="empty">
     <div id="hen" aria-hidden="true"></div>
     <h2 id="title">Dépose un document ici</h2>
-    <p id="hint">Word (.docx), texte ou Markdown. Rien ne quitte ton ordinateur.</p>
+    <p id="hint">Word, OpenDocument, RTF, tableur ou texte. Rien ne quitte ton ordinateur.</p>
     <div class="acts">
       <button class="btn primary" id="choose">Choisir un fichier</button>
       <button class="btn" id="rescue" hidden>Télécharger</button>
     </div>
   </section>
   <div id="drop" aria-hidden="true"><b>Dépose le document</b></div>
-  <input type="file" id="file" accept=".docx,.docm,.dotx,.txt,.md,.markdown,.log" hidden />
+  <input type="file" id="file" accept=".docx,.docm,.dotx,.odt,.ott,.rtf,.xlsx,.xlsm,.ods,.csv,.tsv,.txt,.md,.markdown,.log" hidden />
   <script src="../lib/sprites.js"></script>
   <script src="lecteur.js" type="module"></script>
   <script src="../lib/keys.js"></script>

@@ -1326,7 +1326,7 @@
         chromium ? { type: 'actions', help: 'Les extensions viennent d’addons.mozilla.org, vérifiées par Mozilla.', items: [
           { label: 'Gérer toutes les extensions', cmd: 'extensions', run: () => { api.cmd('tab.new', { url: 'chrome://extensions' }); } },
         ] } : null,
-        { type: 'actions', help: 'Lis un document Word ou un fichier texte de ton ordinateur, sans l’envoyer nulle part.', items: [
+        { type: 'actions', help: 'Lis un document Word, OpenDocument, RTF, un tableur ou un fichier texte de ton ordinateur, sans l’envoyer nulle part.', items: [
           { label: 'Ouvrir un document', cmd: 'lecteur', run: () => { closeOverlay(); api.cmd('lecteur.open'); } },
         ] },
       ].filter(Boolean);

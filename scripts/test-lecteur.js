@@ -59,6 +59,22 @@ if (!globalThis.pouleyLecteurTest) win.setTimeout(async () => {
     await wait(300);
     if (!(await text(bar, '.tab')).length) throw new Error('Ctrl+S a masqué la barre');
 
+    // Tableur : une feuille à la fois, en-têtes fixes, onglets au clavier et à la souris.
+    await give('ponte.xlsx');
+    await seen('.sheet td', '14/03/2026');
+    await seen('#sheets button', 'Été');
+    if (await ask(page, 'style', '.sheet thead th', 'position') !== 'sticky') throw new Error('En-têtes non fixes');
+    await shot('tableur');
+    await ask(page, 'click', '#sheets button', 'Été');
+    await seen('.sheet td', 'Seule');
+    await give('ete.odt');
+    await seen('.paper h1', 'Été au poulailler');
+    if ((await text(page, '#sheets')).length) throw new Error('Onglets restés');
+    await shot('odt');
+    await give('lettre.rtf');
+    await seen('.paper h1', "L'été au poulailler");
+    await shot('rtf');
+
     command('test-clair');
     await until('Thème clair', async () => await ask(page, 'style', 'body', 'backgroundColor') === 'rgb(233, 233, 236)');
     tabs.selectedBrowser.reload();
@@ -66,6 +82,9 @@ if (!globalThis.pouleyLecteurTest) win.setTimeout(async () => {
     await give('note.txt', win.btoa('Un \xe9t\xe9 au poulailler\nDeuxi\xe8me ligne'));
     await until('Texte', async () => (await text(page, '.paper pre'))[0]?.startsWith('Un été au poulailler'));
     await shot('texte-clair');
+    await give('ponte.csv');
+    await seen('.sheet td', 'Poule "Rousse"');
+    await shot('csv-clair');
     await give('inconnu.xyz', win.btoa('abc'));
     await seen('#title', 'Ce format n’est pas encore pris en charge.');
     await seen('#rescue', 'Télécharger');
