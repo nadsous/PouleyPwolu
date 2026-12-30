@@ -773,7 +773,7 @@ body.peeking #sidebar {
 
 /* ───────────── Logos officiels des IA et des moteurs */
 .logo-slot { display: inline-grid; place-items: center; flex: none; line-height: 0; }
-.logo-slot svg.brand { width: 16px; height: 16px; }
+.logo-slot svg.brand { width: 16px; height: 16px; margin: 0; }
 .tool .logo-slot svg.brand { width: 15px; height: 15px; }
 .tool.on .logo-slot { background: rgba(255, 255, 255, 0.92); border-radius: 5px; padding: 2px; }
 .tool.on .logo-slot svg.brand { width: 13px; height: 13px; }
@@ -1002,7 +1002,7 @@ body.side-top #sidebar { container-type: normal; }
 .set-card span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .set-card b { color: var(--bright); font-size: 13.5px; }
 .set-card small { color: var(--muted); font-size: 11.5px; }
-.set-card .set-logo { width: 30px; height: 30px; border-radius: 9px; background: var(--elev); flex: none; }
+.set-card .set-logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--elev); flex: none; }
 .set-card .set-logo svg.brand { width: 18px; height: 18px; }
 .set-radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-2); flex: none; transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease; }
 .set-card.on .set-radio { border-color: var(--o); background: radial-gradient(circle, var(--o) 0 4px, transparent 4.5px); }
