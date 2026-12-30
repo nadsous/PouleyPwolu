@@ -1753,7 +1753,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
           if (tabId != null) {
             const tab = tabManager.get(tabId).nativeTab;
             tab.linkedBrowser.fixupAndLoadURIString(url, { triggeringPrincipal: principal });
-            if (active !== false) tab.ownerGlobal.gBrowser.selectedTab = tab;
+            if (active !== false) tab.documentGlobal.gBrowser.selectedTab = tab;
             return tabId;
           }
           const win = windowId != null ? oneWindow(context, windowId) : Services.wm.getMostRecentWindow(BROWSER_WINDOW);
@@ -1786,11 +1786,11 @@ this.pouleyPrivate = class extends ExtensionAPI {
 
         async createSplit(tabIds) {
           const tabs = tabIds.map((id) => tabManager.get(id).nativeTab);
-          const gBrowser = tabs[0].ownerGlobal.gBrowser;
+          const gBrowser = tabs[0].documentGlobal.gBrowser;
           if (tabs.length === 3) {
             const [a, b, c] = tabs;
             const view = a.splitview;
-            if (!view || b.splitview !== view || view.tabs.length !== 2 || c.pinned || c.splitview || c.ownerGlobal !== a.ownerGlobal)
+            if (!view || b.splitview !== view || view.tabs.length !== 2 || c.pinned || c.splitview || c.documentGlobal !== a.documentGlobal)
               throw new context.cloneScope.Error("Choisis un onglet non épinglé de la même fenêtre.");
             view.addTabs([c]);
             gBrowser.selectedTab = c;

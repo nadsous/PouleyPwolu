@@ -6,6 +6,7 @@ import { nestFor } from '../lib/nids.js';
 // onglets, favoris et groupes vivent dans store.state. Un onglet Chromium n'est que la
 // « vue » qui affiche un onglet éveillé ; un onglet en veille n'existe que dans l'état.
 import '../lib/config.js';
+import '../lib/environnements.js';
 import '../lib/icons.js';
 import { parentChoices, pruneGroups } from './folders.js';
 import { pressure, idleMinutes, candidates } from './memory.js';
@@ -756,6 +757,24 @@ function applyLook(p, { color2, gradient, grain } = {}) {
   if (grain !== undefined) p.grain = Math.max(0, Math.min(1, Number(grain) || 0));
 }
 
+// Environnements (lib/environnements.js) : local, préprod, production… propres à un poulailler.
+export function setEnvironments(p, list) {
+  if (list === undefined) return;
+  const r = self.PouleyEnv.check(list);
+  if (!r.errors.length) p.environments = r.list;
+}
+// Celui de l'onglet et les autres, ou null. Un favori suit le poulailler affiché.
+function environmentsOf(id) {
+  const f = findTab(id);
+  const list = f && (f.poulailler || activePoulailler()).environments;
+  const now = list && self.PouleyEnv.match(list, f.rec.url);
+  return now ? { f, now, others: list.filter((e) => e !== now) } : null;
+}
+const environmentMenu = (id, env) => env.others.flatMap((e) => [
+  { label: 'Ouvrir en ' + e.name, click: () => commands['env.open']({ id, origin: e.origin }) },
+  { label: 'Ouvrir en ' + e.name + ', côte à côte', click: () => commands['env.open']({ id, origin: e.origin, split: true }) },
+]);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Commandes de l'interface (mêmes noms que dans main.js)
 
@@ -791,12 +810,38 @@ export const commands = {
     for (const id of [...runtime.keys()]) if (!protectedTab(id) && await sleepView(id, true)) count++;
     return count;
   },
+  // La même page sur un autre environnement. Une adresse qui porte un accès demande confirmation.
+  'env.open': async ({ id = currentTabId, origin, split } = {}) => {
+    const env = environmentsOf(id);
+    const to = env && env.others.find((e) => e.origin === origin);
+    if (!to) return;
+    const { url, secrets } = self.PouleyEnv.convert(env.f.rec.url, to.origin);
+    if (secrets.length) {
+      const tab = await chrome.tabs.get(runtime.get(id)?.chromeId).catch(() => null);
+      const ok = await chrome.pouleyPrivate.confirm(tab ? tab.windowId : mainWindowId, `Envoyer ces paramètres à ${new URL(to.origin).host} ?`,
+        `L’adresse contient ${secrets.map((n) => `« ${n.slice(0, 40)} »`).join(', ')}, qui peut donner un accès.\n\nCette valeur sera envoyée à ${to.name} (${to.origin}).`, 'Ouvrir quand même');
+      if (!ok) return;
+    }
+    const at = env.f.poulailler && !env.f.rec.pinned ? env.f.index + 1 : undefined;
+    if (split && id !== currentTabId) activateTab(id);
+    const opened = openTab({ url, poulaillerId: env.f.poulailler?.id, background: !!split, index: at });
+    if (split) await commands['split.start']({ other: opened });
+    return opened;
+  },
+  'env.menu': () => {
+    const env = environmentsOf(currentTabId);
+    if (!env) return;
+    const p = env.f.poulailler || activePoulailler();
+    popupMenu([...environmentMenu(currentTabId, env), env.others.length ? { type: 'separator' } : null,
+      { label: 'Modifier les environnements…', click: () => sendUi('shortcut', 'edit-poulailler:' + p.id) }]);
+  },
   'tab.menu': (id) => {
     const f = findTab(id);
     if (!f) return;
     const rt = runtime.get(id);
     const awake = rt && rt.chromeId != null && !rt.asleep;
     const others = store.state.poulaillers.filter((p) => !f.poulailler || p.id !== f.poulailler.id);
+    const env = environmentsOf(id);
     popupMenu([
       f.poulailler
         ? { label: f.rec.pinned ? 'Désépingler' : 'Épingler', click: () => togglePin(id) }
@@ -809,6 +854,7 @@ export const commands = {
       ] } : null,
       snapshotExtra.split && !snapshotExtra.split.c && ![snapshotExtra.split.a, snapshotExtra.split.b].includes(id)
         ? { label: 'Ajouter une troisième colonne', click: () => commands['split.addThird'](id) } : null,
+      env && env.others.length ? { label: 'Environnement', submenu: environmentMenu(id, env) } : null,
       { label: 'Dupliquer', click: () => commands['tab.duplicate'](id) },
       { label: 'Copier l’adresse', click: () => sendUi('clipboard', f.rec.url) },
       awake ? { label: rt.muted ? 'Réactiver le son' : 'Couper le son', click: () => commands['tab.mute'](id) } : null,
@@ -841,6 +887,7 @@ export const commands = {
     const p = makePoulailler(String(name || 'Poulailler').slice(0, 40), validColor(color) || '#FFE100', normalize(icon));
     p.isolated = !!isolated;
     applyLook(p, look);
+    setEnvironments(p, look.environments);
     store.state.poulaillers.push(p);
     switchPoulailler(p.id);
     return p.id;
@@ -851,6 +898,7 @@ export const commands = {
     if (name != null) p.name = String(name).slice(0, 40);
     if (validColor(color)) p.color = validColor(color);
     applyLook(p, look);
+    setEnvironments(p, look.environments);
     if (icon) p.icon = normalize(icon);
     if (isolated != null) p.isolated = !!isolated;
     store.save();

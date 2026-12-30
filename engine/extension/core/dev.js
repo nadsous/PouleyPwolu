@@ -1,6 +1,6 @@
 // Outils pour les développeurs : réglages en JSON (pouley.json), code source, rapport de
 // la page en JSON, JavaScript du site, cache et données du site.
-import { store, commands, runtime, current, findTab, activateTab, sendUi, openTab } from './main.js';
+import { store, commands, runtime, current, findTab, activateTab, sendUi, openTab, setEnvironments, scheduleBroadcast } from './main.js';
 import { DEFAULT_STATE } from './state.js';
 
 const P = chrome.pouleyPrivate;
@@ -79,10 +79,17 @@ function sharedCookies({ hostname }) {
 
 Object.assign(commands, {
   'settings.replace': async (next) => {
-    const { errors, patch } = validate(next);
+    // Les environnements appartiennent aux poulaillers : même fichier, autre rangement.
+    const { environments, ...settings } = next && typeof next === 'object' ? next : {};
+    const { errors, patch } = validate(Array.isArray(next) ? next : settings);
+    const env = environments === undefined ? { errors: [], lists: [] } : self.PouleyEnv.fromJson(environments, store.state.poulaillers);
+    errors.push(...env.errors);
     if (errors.length) return { errors, changed: 0 };
-    const changed = Object.keys(patch).length;
-    if (changed) await commands['settings.set'](patch);
+    const moved = env.lists.filter(([p, list]) => JSON.stringify(p.environments || []) !== JSON.stringify(list));
+    for (const [p, list] of moved) setEnvironments(p, list);
+    if (moved.length) { store.save(); scheduleBroadcast(); }
+    const changed = Object.keys(patch).length + moved.length;
+    if (Object.keys(patch).length) await commands['settings.set'](patch);
     return { errors: [], changed };
   },
   'dev.source': async () => {
