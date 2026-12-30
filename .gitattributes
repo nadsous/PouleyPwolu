@@ -5,3 +5,7 @@ engine/patches/series text eol=lf
 *.ps1 text eol=crlf
 *.sh text eol=lf
 .github/** text eol=lf
+# Documents de test : octets exacts.
+scripts/fixtures/lecteur/*.csv -text
+scripts/fixtures/lecteur/*.rtf -text
+scripts/fixtures/lecteur/*.pdf -text

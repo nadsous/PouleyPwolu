@@ -11,6 +11,8 @@ export function detect(name, bytes) {
   const ext = extOf(name);
   if (starts(bytes, 0x50, 0x4b)) return 'zip';
   if (starts(bytes, 0xd0, 0xcf, 0x11, 0xe0)) return 'ole';
+  if (starts(bytes, 0x7b, 0x5c, 0x72, 0x74, 0x66)) return 'rtf'; // {\rtf
+  if (/^[ct]sv$/.test(ext)) return 'csv';
   if (/^(txt|md|markdown|log)$/.test(ext)) return 'text';
   return '';
 }
@@ -23,17 +25,23 @@ export function decodeText(bytes) {
 
 export const UNKNOWN = 'Ce format n’est pas encore pris en charge.';
 
-// Rend { nodes, note } : note prévient de ce qui n'est pas affiché.
+// Rend { nodes, note }, ou { sheets, note } pour un tableur : note prévient de ce qui n'est pas affiché.
 export async function openDocument(name, bytes) {
   if (!bytes.length) throw new Error('Ce fichier est vide.');
   if (bytes.length > MAX_FILE) throw new Error('Ce fichier dépasse 200 Mo.');
   switch (detect(name, bytes)) {
     case 'zip': {
       const zip = await openZip(bytes);
+      const mime = zip.has('mimetype') ? await zip.text('mimetype') : '';
+      if (/opendocument\.text/.test(mime)) return (await import('./office/odt.js')).readOdt(zip);
+      if (/opendocument\.spreadsheet/.test(mime)) return (await import('./office/sheet.js')).readOds(zip);
+      if (zip.has('xl/workbook.xml')) return (await import('./office/sheet.js')).readXlsx(zip);
       if (zip.has('word/document.xml') || (await zip.text('[Content_Types].xml'))?.includes('wordprocessingml.document')) return (await import('./office/docx.js')).readDocx(zip);
       throw new Error(UNKNOWN);
     }
-    case 'ole': throw new Error('Ce document est protégé par un mot de passe, ou trop ancien (.doc). Enregistre-le en .docx pour le lire ici.');
+    case 'ole': throw new Error('Ce document est protégé par un mot de passe, ou trop ancien (.doc, .xls). Enregistre-le en .docx ou .xlsx pour le lire ici.');
+    case 'rtf': return (await import('./office/rtf.js')).readRtf(bytes);
+    case 'csv': return (await import('./office/sheet.js')).readCsv(decodeText(bytes), name);
     case 'text': {
       const long = bytes.length > MAX_TEXT;
       // Coupé à une fin de ligne : jamais au milieu d'un caractère.
