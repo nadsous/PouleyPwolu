@@ -60,7 +60,7 @@ if (!globalThis.pouleyLecteurTest) win.setTimeout(async () => {
     if (!(await text(bar, '.tab')).length) throw new Error('Ctrl+S a masqué la barre');
 
     command('test-clair');
-    await wait(300);
+    await until('Thème clair', async () => await ask(page, 'style', 'body', 'backgroundColor') === 'rgb(233, 233, 236)');
     tabs.selectedBrowser.reload();
     await seen('#title', 'Dépose un document ici');
     await give('note.txt', win.btoa('Un \xe9t\xe9 au poulailler\nDeuxi\xe8me ligne'));
