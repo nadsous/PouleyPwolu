@@ -10,7 +10,9 @@ let zoom = 100;
 let urls = [];
 let turn = 0; // seul le dernier fichier demandé s'affiche
 
-chrome.storage.local.get('state').then(({ state }) => { document.documentElement.dataset.theme = state?.settings?.theme === 'light' ? 'light' : 'nads'; }).catch(() => {});
+const theme = (state) => { document.documentElement.dataset.theme = state?.settings?.theme === 'light' ? 'light' : 'nads'; };
+chrome.storage.local.get('state').then(({ state }) => theme(state)).catch(() => {});
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.state) theme(changes.state.newValue); });
 $('hen').innerHTML = PouleySprites.toSvg(PouleySprites.POULE);
 
 function message(title, hint, rescue) {
