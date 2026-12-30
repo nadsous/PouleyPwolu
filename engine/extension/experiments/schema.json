@@ -273,6 +273,13 @@
         "async": true,
         "parameters": [{ "name": "splitViewId", "type": "integer" }]
       },
+      { "name": "getTorBridges", "type": "function", "async": true, "parameters": [] },
+      { "name": "setTorBridges", "type": "function", "async": true, "parameters": [
+        { "name": "choice", "type": "object", "properties": {
+          "mode": { "type": "string", "enum": ["direct", "snowflake", "obfs4", "custom"] },
+          "custom": { "type": "string", "maxLength": 40000 }
+        } }
+      ] },
       {
         "name": "torStatus",
         "type": "function",

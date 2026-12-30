@@ -14,12 +14,28 @@ async function poll() {
   if (!polling) return; // réponse arrivée après la fin : ne pas écraser le message d'erreur
   setBar(st.progress);
   if (st.progress !== last.progress) last = { progress: st.progress, at: Date.now() };
+  $('stop').hidden = Date.now() - last.at <= SLOW;
   const slow = st.state !== 'ready' && Date.now() - last.at > SLOW;
   const text = st.state === 'ready' ? 'Connecté à Tor.'
-    : slow ? `Toujours à ${st.progress} %. Vérifie ta connexion à Internet : certains réseaux bloquent Tor.`
+    : slow ? `Toujours à ${st.progress} %. ${way() === 'direct' ? 'Vérifie ta connexion à Internet : certains réseaux bloquent Tor.' : 'Ce pont ne répond pas encore. Tu peux en essayer un autre.'}`
       : `Connexion au réseau Tor… ${st.progress} %`;
   // Même texte : ne pas le faire répéter par les lecteurs d'écran.
   if ($('status').textContent !== text) $('status').textContent = text;
+}
+
+const way = () => document.querySelector('[name=way]:checked').value;
+function showWay() {
+  $('custom-box').hidden = way() !== 'custom';
+  $('bridge-error').textContent = '';
+  $('custom').removeAttribute('aria-invalid');
+}
+async function loadWay() {
+  const saved = await P?.getTorBridges?.().catch(() => null);
+  if (!saved) return;
+  document.querySelector(`[name=way][value=${saved.mode}]`).checked = true;
+  $('custom').value = saved.custom;
+  $('bridges').open = saved.mode !== 'direct';
+  showWay();
 }
 
 function fail(message) {
@@ -27,11 +43,19 @@ function fail(message) {
   polling = 0;
   $('status').textContent = message;
   $('progress').classList.add('on', 'failed');
+  $('stop').hidden = true;
 }
 
 async function open() {
   if (!P || !P.openTorWindow) {
     fail('Cette version de PouleyPwolu ne contient pas Tor.');
+    return;
+  }
+  try { await P.setTorBridges({ mode: way(), custom: $('custom').value }); } catch (err) {
+    $('bridges').open = true;
+    $('bridge-error').textContent = err.message;
+    $('custom').setAttribute('aria-invalid', 'true');
+    $('custom').focus();
     return;
   }
   if ($('remember').checked) await chrome.runtime.sendMessage({ type: 'tor.remember' }).catch(() => {});
@@ -56,4 +80,7 @@ async function open() {
 }
 
 $('go').addEventListener('click', open);
-if (new URLSearchParams(location.search).get('auto') === '1') open();
+$('stop').addEventListener('click', () => { $('bridges').open = true; P.stopTor(); });
+$('bridges').addEventListener('change', showWay);
+const ready = loadWay();
+if (new URLSearchParams(location.search).get('auto') === '1') ready.then(open);

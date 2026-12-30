@@ -7,7 +7,7 @@ peut être relancé autant de fois que voulu (il remplace ce qu'il a déjà ajou
 - télécharge et vérifie les sources si le dossier n'existe pas ;
 - crée la marque PouleyPwolu (engine/branding/make-branding.py) ;
 - installe l'extension intégrée dans browser/extensions/pouleypwolu ;
-- y ajoute tor.exe (Tor Expert Bundle, empreinte vérifiée) pour la fenêtre Tor ;
+- y ajoute tor.exe et ses ponts (Tor Expert Bundle, empreinte vérifiée) pour la fenêtre Tor ;
 - y ajoute les paquets de langue de Mozilla (empreintes vérifiées) ;
 - applique les patches de engine/patches/series ;
 - copie engine/mozconfig.
@@ -38,7 +38,7 @@ ADDON_JAR = '''browser.jar:
 # Tor à côté de pouleypwolu.exe (dossier tor\ de l'installation), pour la fenêtre Tor.
 TOR_MOZBUILD = '''# Tor (Tor Project, BSD-3) pour la fenêtre Tor de PouleyPwolu.
 FINAL_TARGET = "dist/bin"
-FINAL_TARGET_FILES.tor += ["LICENSE-tor.txt", "tor.exe"]
+FINAL_TARGET_FILES.tor += ["LICENSE-lyrebird.txt", "LICENSE-tor.txt", "lyrebird.exe", "pt_config.json", "tor.exe"]
 '''
 # Serveur MCP à côté de pouleypwolu.exe (le dossier browser\ impose sinon dist/bin/browser).
 MCP_MOZBUILD = '''# Serveur MCP facultatif de PouleyPwolu (docs/mcp.md).
@@ -46,7 +46,8 @@ FINAL_TARGET = "dist/bin"
 FINAL_TARGET_FILES += ["pouleypwolu-mcp.mjs"]
 '''
 PACKAGE_ANCHOR = '@BINPATH@/browser/VisualElements/PrivateBrowsing_70.png\n'
-PACKAGE_TOR = '; PouleyPwolu : Tor pour la fenêtre Tor\n@BINPATH@/tor/tor.exe\n@BINPATH@/tor/LICENSE-tor.txt\n'
+PACKAGE_TOR = ['; PouleyPwolu : Tor pour la fenêtre Tor', '@BINPATH@/tor/tor.exe', '@BINPATH@/tor/LICENSE-tor.txt',
+               '@BINPATH@/tor/lyrebird.exe', '@BINPATH@/tor/pt_config.json', '@BINPATH@/tor/LICENSE-lyrebird.txt']
 
 
 def sha256(path):
@@ -110,16 +111,20 @@ def install_tor(src):
     dest = src / 'browser' / 'extensions' / 'pouleypwolu' / 'tor'
     dest.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive) as t:
-        for name, out in (('tor/tor.exe', 'tor.exe'), ('docs/tor.txt', 'LICENSE-tor.txt')):
+        for name, out in (('tor/tor.exe', 'tor.exe'), ('docs/tor.txt', 'LICENSE-tor.txt'),
+                          ('tor/pluggable_transports/lyrebird.exe', 'lyrebird.exe'),
+                          ('tor/pluggable_transports/pt_config.json', 'pt_config.json'), ('docs/lyrebird.txt', 'LICENSE-lyrebird.txt')):
             data = t.extractfile(name).read()
             (dest / out).write_bytes(data)
     (dest / 'moz.build').write_text(TOR_MOZBUILD, encoding='utf-8', newline='\n')
     manifest = src / 'browser' / 'installer' / 'package-manifest.in'
     text = manifest.read_text(encoding='utf-8')
-    if '@BINPATH@/tor/tor.exe' not in text:
+    # Ligne par ligne : des sources déjà préparées par une ancienne version sont complétées.
+    missing = [line for line in PACKAGE_TOR if line not in text]
+    if missing:
         if PACKAGE_ANCHOR not in text:
             raise SystemExit('package-manifest.in : repère introuvable pour ajouter Tor')
-        manifest.write_text(text.replace(PACKAGE_ANCHOR, PACKAGE_ANCHOR + PACKAGE_TOR, 1), encoding='utf-8', newline='\n')
+        manifest.write_text(text.replace(PACKAGE_ANCHOR, PACKAGE_ANCHOR + '\n'.join(missing) + '\n', 1), encoding='utf-8', newline='\n')
 
 
 LANG_MOZBUILD = '''# Paquets de langue officiels de Mozilla (signés), installés au premier lancement.
