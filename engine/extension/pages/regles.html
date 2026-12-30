@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Règles réseau</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="regles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Règles réseau <span class="tag" id="count"></span></h1>
+    <span class="grow"></span>
+    <button class="btn sm" id="off" hidden>Tout couper</button>
+    <button class="btn sm" id="import">Importer</button>
+    <button class="btn sm" id="export">Exporter</button>
+    <button class="btn sm primary" id="new">Nouvelle règle</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </header>
+  <main>
+    <p>Bloque, redirige ou modifie les requêtes d’un seul site. Le bouclier garde ses propres règles et reste prioritaire.</p>
+    <p id="status" role="status"></p>
+    <form id="editor" hidden novalidate>
+      <div class="kinds" role="radiogroup" aria-label="Action">
+        <label><input type="radio" name="action" value="block" checked><span>Bloquer</span></label>
+        <label><input type="radio" name="action" value="redirect"><span>Rediriger</span></label>
+        <label><input type="radio" name="action" value="header"><span>En-tête</span></label>
+      </div>
+      <label>Site de départ<small>Le site ouvert dans l’onglet. Tous ses ports et sous-domaines sont concernés.</small>
+        <input name="site" placeholder="localhost" autocomplete="off" spellcheck="false"></label>
+      <label><span id="url-name">Adresse demandée</span><small id="url-help">* remplace n’importe quelle suite.</small>
+        <input name="url" placeholder="https://api.exemple.fr/v2/*" autocomplete="off" spellcheck="false"></label>
+      <label data-for="redirect">Vers<small>Chaque * reprend la partie trouvée. Le serveur d’arrivée doit accepter le site de départ (CORS).</small>
+        <input name="to" placeholder="http://localhost:8080/*" autocomplete="off" spellcheck="false"></label>
+      <div class="pair" data-for="header">
+        <label>Sur<select name="where"><option value="request">la requête</option><option value="response">la réponse</option></select></label>
+        <label>Opération<select name="op"><option value="set">Ajouter ou remplacer</option><option value="remove">Retirer</option></select></label>
+      </div>
+      <div class="pair" data-for="header">
+        <label>En-tête<input name="header" placeholder="X-Debug" autocomplete="off" spellcheck="false"></label>
+        <label id="value-box">Valeur<input name="value" placeholder="1" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <p id="danger" class="warn" hidden>Cet en-tête protège le site. Le modifier affaiblit sa sécurité dans ton navigateur : active la règle seulement pendant ton test.</p>
+      <label class="check"><input type="checkbox" name="keep"><span>Garder après la fermeture du navigateur<small id="keep-help">Sinon, la règle disparaît à la fermeture.</small></span></label>
+      <p id="error" role="alert"></p>
+      <div class="actions"><button type="button" class="btn sm" id="cancel">Annuler</button><button class="btn sm primary" id="save">Enregistrer et activer</button></div>
+    </form>
+    <div id="rules"></div>
+    <div id="none" class="empty" hidden><b>Aucune règle</b>Par exemple, redirige l’API de préproduction vers ton serveur local.</div>
+  </main>
+  <script type="module" src="regles.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

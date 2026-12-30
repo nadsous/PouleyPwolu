@@ -2142,3 +2142,8 @@ body:not(.side-top) .fav .fav-zz svg.ic { width: 9px; height: 9px; }
   body:not(.side-top) .side-foot { padding-top: 4px; }
 }
 
+
+/* ───────────── Règles réseau (core/regles.js) : témoin tant qu'une règle agit sur le site */
+.rules-tool[hidden] { display: none; }
+body .toolbar .tool.rules-tool, body.glass .toolbar .tool.rules-tool { flex: 0 0 auto; width: auto; padding: 0 10px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--bright); background: color-mix(in srgb, #fe7146 22%, var(--tray)); border-color: color-mix(in srgb, #fe7146 50%, transparent); }
+.rules-tag { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #fe7146; }
