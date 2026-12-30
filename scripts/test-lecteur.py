@@ -74,7 +74,10 @@ ACTIONS['test-clair'] = () => commands['settings.set']({ theme: 'light' });
 ''')
         profile = Path(tmp) / 'profile'
         (profile / 'captures').mkdir(parents=True)
-        (profile / 'user.js').write_text('user_pref("devtools.console.stdout.chrome", true);\n', encoding='ascii')
+        (profile / 'user.js').write_text('user_pref("devtools.console.stdout.chrome", true);\n'
+                                           # Ctrl+S télécharge pour de vrai : jamais dans le dossier de l'utilisateur.
+                                           'user_pref("browser.download.folderList", 2);\n'
+                                           f'user_pref("browser.download.dir", {json.dumps(str(profile / "recus"))});\n', encoding='ascii')
         try:
             result = subprocess.run(
                 [binary / 'pouleypwolu.exe', '-headless', '-no-remote', '-profile', profile, 'about:blank'],
