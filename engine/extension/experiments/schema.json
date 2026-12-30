@@ -176,6 +176,10 @@
         { "name": "windowId", "type": "integer" }, { "name": "title", "type": "string" },
         { "name": "text", "type": "string" }, { "name": "okLabel", "type": "string" }
       ] },
+      { "name": "watchErrors", "type": "function", "async": true, "parameters": [
+        { "name": "tabId", "type": "integer" }
+      ] },
+      { "name": "stopErrors", "type": "function", "async": true, "parameters": [] },
       { "name": "clearSiteCache", "type": "function", "async": true, "parameters": [
         { "name": "tabId", "type": "integer" }, { "name": "origin", "type": "string" }
       ] },

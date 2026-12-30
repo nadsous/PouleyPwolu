@@ -362,6 +362,8 @@
   }, true);
 
   chrome.runtime.onMessage.addListener((msg) => {
+    // Rapport de bug (core/rapport.js) : le dessin reste sur la capture, pas la barre du stylo.
+    if (msg && msg.type === 'pen.bar') { if (ui.bar) ui.bar.classList.toggle('hidden', !msg.show); return; }
     if (!msg || msg.type !== 'pen.toggle') return;
     const saved = msg.prefs;
     if (saved && typeof saved === 'object') prefs = { ...prefs, ...saved, pens: Array.isArray(saved.pens) ? saved.pens : prefs.pens };
