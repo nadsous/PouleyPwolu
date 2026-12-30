@@ -243,6 +243,78 @@
     return [header(data), box];
   }
 
+  // ── Avant publication : lancé à la demande, résultat gardé tant que la page reste ouverte.
+  const LEVELS = { fix: 'À corriger', check: 'À vérifier' };
+  const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+
+  function auditMarkdown(a) {
+    const line = (s) => String(s).replace(/\s+/g, ' ').replace(/([\\`*_[\]<>#|])/g, '\\$1');
+    const items = (level) => a.issues.filter((i) => i.level === level).map((i) => `- **${line(i.text)}**${i.detail ? ' : ' + line(i.detail) : ''}`);
+    return [`# Contrôle de ${line(a.title || a.url)}`, '', `<${a.url.split(/[?#]/)[0]}>`,
+      ...['fix', 'check'].flatMap((l) => { const list = items(l); return ['', `## ${LEVELS[l]} (${list.length})`, '', ...(list.length ? list : ['Rien.'])]; }),
+      '', `## Correct (${a.ok.length})`, '', ...a.ok.map((t) => '- ' + line(t)),
+      '', 'Contrôle automatique de PouleyPwolu : il ne prouve pas qu’un site est accessible.', ''].join('\n');
+  }
+
+  function auditTab(data, ctx) {
+    const box = h('div', { class: 'audit' });
+    const start = h('button', { class: 'btn primary', onclick: async () => {
+      start.disabled = true;
+      start.textContent = 'Contrôle en cours…';
+      const r = await ctx.audit('page');
+      if (r && !r.error) data.audit = r;
+      draw(r && r.error);
+    } }, 'Contrôler cette page');
+    const draw = (error) => {
+      const a = data.audit;
+      if (!a) {
+        start.disabled = false;
+        start.textContent = 'Contrôler cette page';
+        box.replaceChildren(h('p', { class: 'about' }, 'Accessibilité, aperçu de partage, adresses oubliées. Tout est lu sur ton ordinateur ; seule l’image de partage est demandée au site pour l’aperçu.'), start, error ? h('p', { class: 'audit-error', role: 'alert' }, error) : null || '');
+        return;
+      }
+      const row = (i) => h(i.el == null ? 'div' : 'button', {
+        class: 'audit-row ' + i.level, title: i.el == null ? null : 'Montrer dans la page',
+        onclick: i.el == null ? null : async () => { if (!await ctx.audit('show', { el: i.el })) ctx.toast('Cet élément n’est pas visible dans la page.'); },
+      }, h('i', { 'aria-hidden': 'true' }, i.level === 'fix' ? '!' : '?'), h('span', null, h('b', null, i.text), i.detail ? h('small', null, i.detail) : null));
+      const out = [];
+      for (const level of ['fix', 'check']) {
+        const list = a.issues.filter((i) => i.level === level);
+        out.push(sec(`${LEVELS[level]} (${list.length})`), ...(list.length ? list.map(row) : [h('p', { class: 'about' }, 'Rien.')]));
+      }
+      out.push(sec(`Correct (${a.ok.length})`), h('ul', { class: 'audit-ok' }, ...a.ok.map((t) => h('li', null, t))));
+
+      const s = a.share;
+      const img = s.image ? h('img', { src: s.image, alt: '', referrerpolicy: 'no-referrer' }) : null;
+      if (img) img.onerror = () => img.replaceWith(h('div', { class: 'share-none' }, 'Image introuvable'));
+      out.push(sec('Aperçu du partage'), h('div', { class: 'share-card' }, img || h('div', { class: 'share-none' }, 'Sans image'),
+        h('div', { class: 'share-txt' }, h('small', null, s.site), h('b', null, s.title || 'Sans titre'), s.description ? h('span', null, s.description) : null)));
+
+      const links = h('button', { class: 'btn', onclick: async () => {
+        links.disabled = true;
+        links.textContent = 'Test des liens…';
+        const r = await ctx.audit('links');
+        if (!r || r.error) { ctx.toast((r && r.error) || 'Test impossible.'); return draw(); }
+        a.linksDone = true;
+        const path = (u) => { const x = new URL(u); return x.pathname + x.search; };
+        for (const l of r.bad) a.issues.push({ level: l.level, group: 'Liens', el: l.el, detail: path(l.url), text: l.level === 'fix' ? `Lien cassé (${l.status})` : l.status ? `Lien à ouvrir à la main (${l.status})` : 'Lien sans réponse' });
+        if (!r.bad.length) a.ok.push(plural(r.tested, 'lien') + ' du site sans erreur');
+        if (r.total > r.tested) a.issues.push({ level: 'check', group: 'Liens', el: null, text: 'Liens non testés', detail: `${r.total - r.tested} au-delà des 50 premiers` });
+        draw();
+      } }, `Tester ${plural(Math.min(50, a.links), 'lien')} du site`);
+      out.push(h('div', { class: 'row-actions' },
+        a.links && !a.linksDone ? links : null,
+        h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(auditMarkdown(a)).then(() => ctx.toast('Résultat copié en Markdown.'), () => ctx.toast('Copie impossible.')) }, 'Copier en Markdown'),
+        h('button', { class: 'btn', onclick: () => { data.audit = null; draw(); start.click(); } }, 'Relancer')));
+      out.push(h('p', { class: 'aid-note' }, 'Un contrôle automatique ne prouve pas qu’un site est accessible. Essaie aussi au clavier. Le test des liens demande seulement les en-têtes, sans tes cookies, et ignore les adresses de déconnexion ou de suppression.'));
+      const top = box.closest('.insp-body')?.scrollTop;
+      box.replaceChildren(...out);
+      if (top) box.closest('.insp-body').scrollTop = top;
+    };
+    draw();
+    return [header(data), box];
+  }
+
   window.PouleyInspector = {
     aiText,
     aiImage,
@@ -256,7 +328,7 @@
         container.replaceChildren(h('div', { class: 'insp-loading' }, 'Page interne de PouleyPwolu : rien à inspecter, rien à pister. 🐔'));
         return;
       }
-      const parts = tab === 'tech' ? tech(data) : tab === 'design' ? design(data, ctx) : tab === 'ai' ? aiTab(data, ctx) : privacy(data, ctx);
+      const parts = tab === 'tech' ? tech(data) : tab === 'design' ? design(data, ctx) : tab === 'ai' ? aiTab(data, ctx) : tab === 'audit' ? auditTab(data, ctx) : privacy(data, ctx);
       if (data.pageError) parts.push(h('p', { class: 'about' }, `Analyse partielle : ${data.pageError}`));
       container.replaceChildren(...parts);
     },

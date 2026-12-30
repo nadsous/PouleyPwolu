@@ -5,6 +5,7 @@
 import './core/gecko.js';
 import './core/main.js';
 import './core/inspect.js';
+import './core/audit.js';
 import './core/system.js';
 import './core/tools.js';
 import './core/features.js';
