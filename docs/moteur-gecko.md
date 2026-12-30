@@ -166,6 +166,13 @@ Le test vérifie les onglets Historique et Téléchargements, les marque-pages,
 le survol de la barre masquée et les changements de position. Il laisse les
 profils existants et le navigateur en cours intacts.
 
+### Tester la barre sur un petit écran
+
+`python -B scripts/test-barre-etroite.py [dossier]` mesure la barre à 200, 264 et 380 px, en
+1366 × 768 et en 1920 × 1080 à 150 %, avec des onglets fictifs. Le test vérifie que le domaine
+reste lisible, qu’aucun onglet n’en recouvre un autre, que tous les favoris sont visibles et
+que le menu **…** et les flèches des Nids fonctionnent. Il garde les captures si tu donnes un dossier.
+
 ## Compiler gratuitement sur GitHub
 
 Onglet **Actions** → **moteur-windows** → **Run workflow**, ou pousser un tag

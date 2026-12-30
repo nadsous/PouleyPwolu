@@ -2,7 +2,7 @@
 // Repris de src/main/main.js. Le stylo vit dans la page (content/pen.js, injecté à la
 // demande) ; les captures sont faites par Chromium (captureVisibleTab) et enregistrées
 // dans Téléchargements › PouleyPwolu.
-import { store, commands, runtime, byChrome, findTab, current, sendUi, sendBar, scheduleBroadcast, popupMenu, ready } from './main.js';
+import { store, commands, runtime, byChrome, findTab, current, sendUi, sendBar, scheduleBroadcast, popupMenu, ready, snapshotExtra } from './main.js';
 import { uid } from './state.js';
 
 const S = () => store.state.settings;
@@ -328,6 +328,26 @@ Object.assign(commands, {
   'shot.capture': (a = {}) => takeShot(a.mode === 'full' ? 'full' : a.mode === 'region' ? 'region' : 'visible'),
   'shot.region': () => takeShot('region'),
   'shot.cancel': () => null,
+  // Bouton « … » de l'adresse : les outils que la barre étroite ne peut pas montrer.
+  'page.tools': () => {
+    const recId = current();
+    const f = recId && findTab(recId);
+    if (!f) return;
+    const rt = runtime.get(recId) || {};
+    const web = /^https?:|^file:/.test(f.rec.url || '');
+    popupMenu([
+      rt.floating ? null : { label: 'Capture d’écran…', sublabel: 'Ctrl+Maj+S', submenu: [
+        { label: 'Zone visible', click: () => takeShot('visible') },
+        { label: 'Page entière', click: () => takeShot('full') },
+        { label: 'Sélectionner une zone', click: () => takeShot('region') },
+      ] },
+      web && !rt.floating ? { label: rt.penOn ? 'Ranger le stylo' : 'Écrire sur la page', sublabel: 'Ctrl+Maj+D', click: () => penToggle() } : null,
+      web ? { label: 'Masquer des éléments', sublabel: 'Ctrl+Maj+H', click: () => hidePick() } : null,
+      { type: 'separator' },
+      { label: rt.floating ? 'Ramener dans le navigateur' : 'Superposition', sublabel: 'Ctrl+Maj+P', click: () => commands['tab.float']() },
+      rt.floating ? null : { label: snapshotExtra.split ? 'Quitter le côte à côte' : 'Côte à côte', sublabel: 'Ctrl+Maj+K', click: () => commands['shortcut.run']('split') },
+    ]);
+  },
   'shot.menu': () => {
     if (current() == null) return;
     popupMenu([

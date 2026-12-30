@@ -5,6 +5,16 @@
   const api = window.pouley;
   let lastPointer = { x: 40, y: 40 };
   addEventListener('pointerdown', (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, true);
+  // Bouton pressé au clavier : le menu s'ouvre sous lui, prêt pour les flèches.
+  let fromKeys = null;
+  addEventListener('click', (e) => {
+    const button = e.target.closest?.('button');
+    fromKeys = e.detail ? null : button || null;
+    // « … » : sous le bouton aussi à la souris, pour ne pas cacher l'adresse.
+    if (!fromKeys && button?.id !== 'btn-more') return;
+    const r = button.getBoundingClientRect();
+    lastPointer = { x: r.left, y: r.bottom + 8 };
+  }, true);
   addEventListener('contextmenu', (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, true);
 
   let open = null;
@@ -13,7 +23,17 @@
     open = null;
   }
   addEventListener('pointerdown', (e) => { if (open && !open.contains(e.target)) close(); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  addEventListener('keydown', (e) => {
+    if (!open) return;
+    if (e.key === 'Escape') { const back = open.contains(document.activeElement) && fromKeys; close(); if (back) back.focus(); }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const box = document.activeElement?.closest?.('.pw-menu') || open;
+    const items = [...box.querySelectorAll(':scope > button:not(:disabled)')];
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    const at = items.indexOf(document.activeElement);
+    items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length]?.focus();
+  });
   addEventListener('blur', close);
 
   function build(menuId, items, x, y, level = 0) {
@@ -60,6 +80,7 @@
   api.on('menu', ({ menuId, items }) => {
     close();
     open = build(menuId, items, lastPointer.x, lastPointer.y);
+    if (fromKeys) open.querySelector('button:not(:disabled)')?.focus();
   });
 
   // Capture d'écran : la barre vient d'être cliquée, elle peut écrire l'image.

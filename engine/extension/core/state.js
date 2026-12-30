@@ -26,6 +26,7 @@ export const DEFAULT_STATE = {
     mediaPlayer: true,
     mediaSystem: true,
     favHoverPreview: true,
+    favoritesFolded: false,
     nests: true,
     nestMailCount: '5',
     autoUpdate: true,

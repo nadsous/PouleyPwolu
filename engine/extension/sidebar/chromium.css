@@ -32,6 +32,8 @@ body.page-mode .overlay { position: fixed; inset: 0; }
 .pw-menu button:hover:not(:disabled) { background: var(--line, #26262c); }
 .pw-menu button:disabled { opacity: 0.45; cursor: default; }
 .pw-menu .check { width: 12px; flex: none; text-align: center; }
+/* Aucune coche dans ce menu : pas de colonne vide, le texte tient sur une barre étroite. */
+.pw-menu:not(:has(.check:not(:empty))) .check { display: none; }
 .pw-menu .sub { margin-left: auto; color: var(--muted, #8a8a96); font-size: 11px; }
 .pw-menu hr { border: 0; border-top: 1px solid var(--line, #26262c); margin: 4px 2px; }
 

@@ -209,6 +209,9 @@
     $('#btn-split').classList.toggle('on', inSplit);
     $('#btn-split').title = inSplit ? 'Quitter le côte à côte (Ctrl+Maj+K)' : 'Mettre côte à côte : deux sites dans la même fenêtre (Ctrl+Maj+K)';
     $('#btn-float').classList.toggle('on', curFloating);
+    // Barre étroite : ces outils passent dans le menu « … », qui signale celui qui est actif.
+    $('#btn-more').classList.toggle('hidden', !cur);
+    $('#btn-more').classList.toggle('on', !!rt.pen || inSplit || curFloating);
     $('#btn-float').title = curFloating ? 'Ramener le site dans le navigateur (Ctrl+Maj+P)' : 'Mettre en superposition : le site flotte au-dessus de tes fenêtres (Ctrl+Maj+P)';
     $('#floating-note').classList.toggle('hidden', !curFloating);
     if (curFloating) $('#floating-site').textContent = cur.rec.title || cur.rec.url;
@@ -234,7 +237,12 @@
     $('#poulailler-name').textContent = p.name;
     $('#poulailler-lock').classList.toggle('hidden', !p.isolated);
 
-    $('#fav-label').classList.toggle('hidden', !snap.state.favorites.length && !dragging);
+    const favLabel = $('#fav-label');
+    favLabel.classList.toggle('hidden', !snap.state.favorites.length && !dragging);
+    body.classList.toggle('favs-folded', !!s.favoritesFolded);
+    favLabel.setAttribute('aria-expanded', String(!s.favoritesFolded));
+    favLabel.title = s.favoritesFolded ? 'Afficher les favoris' : 'Replier les favoris';
+    favLabel.querySelector('.fav-news').hidden = !s.favoritesFolded || !snap.state.favorites.some((f) => rtOf(f.id).badge);
     if (!dragging) {
       renderFavorites();
       renderTabs(p);
@@ -465,7 +473,9 @@
       snap.currentTabId === f.id, rtOf(f.id).awake, rtOf(f.id).badge])]);
     if (sig === favoritesSig) return;
     favoritesSig = sig;
-    $('#fav-label').textContent = favorites.some(f => snap.nests?.[f.id]) ? 'Favoris · Nids' : 'Favoris';
+    $('#fav-label-text').textContent = favorites.some(f => snap.nests?.[f.id]) ? 'Favoris · Nids' : 'Favoris';
+    // Jamais moins de quatre colonnes : un favori seul ne prend pas toute la rangée.
+    grid.style.setProperty('--n', Math.max(4, favorites.length));
     grid.replaceChildren(...snap.state.favorites.map((rec) => {
       const rt = rtOf(rec.id);
       const el = h('button', {
@@ -1075,6 +1085,7 @@
         { type: 'bool', set: 'nests', name: 'nids', label: 'Nids des favoris', help: 'Glisse un onglet dans les favoris. La flèche ouvre une bulle avec ses messages, discussions, documents ou commandes de lecture. Un favori en veille est réveillé à ce moment-là.' },
         { type: 'choice', set: 'nestMailCount', name: 'messages_gmail', label: 'Messages Gmail', help: 'Le Nid reprend les expéditeurs et objets en tête de ta boîte de réception.',
           options: { '5': opt('cinq', '5 messages', 'Aperçu compact'), '10': opt('dix', '10 messages', 'Liste défilante') } },
+        { type: 'bool', set: 'favoritesFolded', name: 'favoris_replies', label: 'Replier les favoris', help: 'Laisse plus de place aux onglets. Un clic sur le titre « Favoris » de la barre fait la même chose.' },
         { type: 'bool', set: 'favHoverPreview', name: 'apercu_favoris', label: 'Aperçu des favoris au survol', help: 'Survole un favori sans Nid pour afficher la page dans une bulle.' },
         { type: 'bool', set: 'swipePoulaillers', name: 'glisser_poulaillers', label: 'Glisser pour changer de poulailler', help: 'Un glissement horizontal à deux doigts sur la barre latérale passe au poulailler suivant (comme Arc). Désactivé : glisser fait simplement défiler tes onglets.' },
         { type: 'bool', set: 'autoGroupTabs', name: 'groupes_auto', label: 'Ranger automatiquement en groupes d’œufs', help: 'Quand deux onglets vont ensemble (même site, ou même thème : développement, vidéos, achats…), ils sont réunis côte à côte dans un groupe coloré.' },
@@ -2833,6 +2844,8 @@
   $('#btn-shot').innerHTML = I.svg('capture');
   $('#btn-float').innerHTML = I.svg('superposition');
   $('#btn-shot').onclick = () => api.cmd('shot.menu');
+  $('#btn-more').onclick = () => api.cmd('page.tools');
+  $('#fav-label').onclick = () => { closeNest(); api.cmd('settings.set', { favoritesFolded: !S().favoritesFolded }); };
   $('#btn-pen').innerHTML = I.svg('stylo');
   $('#btn-pen').onclick = () => api.cmd('pen.toggle');
   $('#btn-hide').innerHTML = I.svg('selection');
