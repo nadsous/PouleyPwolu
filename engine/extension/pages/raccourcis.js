@@ -39,6 +39,8 @@ const GROUPS = [
   ['Lecteur de documents', [
     ['Agrandir / réduire', ['Ctrl', '+ / −']],
     ['Revenir à 100 %', ['Ctrl', '0']],
+    ['Page précédente / suivante (PDF)', ['← / →']],
+    ['Rechercher', ['Ctrl', 'F']],
     ['Imprimer', ['Ctrl', 'P']],
     ['Télécharger l’original', ['Ctrl', 'S']],
   ]],

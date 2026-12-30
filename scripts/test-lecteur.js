@@ -75,6 +75,42 @@ if (!globalThis.pouleyLecteurTest) win.setTimeout(async () => {
     await seen('.paper h1', "L'été au poulailler");
     await shot('rtf');
 
+    // PDF : dessin, texte sélectionnable, pages, sommaire, recherche, liens, mot de passe.
+    await give('guide.pdf');
+    await seen('.texts span', 'Bien démarrer');
+    await seen('#count', '/ 3');
+    await until('Dessin', async () => (await text(page, '.page canvas')).length >= 1);
+    if ((await text(page, '#note')).length) throw new Error('Éléments non affichés : ' + await text(page, '#note'));
+    await shot('pdf');
+    if ((await ask(page, 'pixels', '.page canvas', [[100, 185], [230, 185], [100, 325]])).join('|') !== '20,102,217|255,224,0|239,62,54') throw new Error('Couleurs : ' + await ask(page, 'pixels', '.page canvas', [[100, 185], [230, 185], [100, 325]]));
+    if ((await text(page, '.page .links a')).length !== 2) throw new Error('Liens du PDF');
+    await ask(page, 'click', '#toc');
+    await seen('#outline button', 'Le renard');
+    await ask(page, 'click', '#outline button', 'Le renard');
+    await seen('#page', '3');
+    await shot('pdf-sommaire');
+    await ask(page, 'click', '#toc');
+    await ask(page, 'click', '#prev');
+    await seen('#page', '2');
+    if (!await ask(page, 'key', null, 'f')) throw new Error('Ctrl+F non repris');
+    await ask(page, 'type', '#find', 'OEUFS');
+    await seen('#found', 'Aucun résultat');
+    await ask(page, 'type', '#find', 'cloture');
+    await seen('#found', '1 / 1');
+    await seen('#page', '1');
+    await shot('pdf-recherche');
+    await ask(page, 'key', null, '+');
+    await seen('#level', '110 %');
+    await give('guide-aes256.pdf');
+    await seen('#title', 'Ce PDF est protégé par un mot de passe.');
+    await shot('pdf-mot-de-passe');
+    await ask(page, 'type', '#pass', 'renard');
+    await ask(page, 'click', '#lock button');
+    await seen('#title', 'Mot de passe incorrect.');
+    await ask(page, 'type', '#pass', 'poule');
+    await ask(page, 'click', '#lock button');
+    await seen('.texts span', 'Bien démarrer');
+
     command('test-clair');
     await until('Thème clair', async () => await ask(page, 'style', 'body', 'backgroundColor') === 'rgb(233, 233, 236)');
     tabs.selectedBrowser.reload();

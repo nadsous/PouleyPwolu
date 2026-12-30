@@ -60,6 +60,39 @@ body { background: var(--base); min-height: 100%; height: auto; }
 #sheets button:focus-visible { outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) { #sheets button:hover { color: var(--bright); } }
 
+/* PDF : une page par feuille, le dessin sous un calque de texte transparent. */
+#bar .mid { display: flex; align-items: center; gap: 14px; }
+.nav { display: flex; align-items: center; } #bar .nav button { font-size: 17px; line-height: 1; }
+.nav label { display: flex; align-items: baseline; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#page { min-width: 28px; height: 24px; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--elev); color: var(--bright); font: 13px 'Onest', sans-serif; text-align: center; box-sizing: content-box; }
+.has-pdf #view { padding: 20px; }
+.has-pdf #bar { grid-template-columns: minmax(0, 1fr) auto auto; }
+@media (max-width: 860px) { .has-pdf :is(#open, #print) { display: none; } .has-pdf #bar .mid { gap: 4px; } }
+.pdf { --zoom: 1; display: flex; flex-direction: column; gap: 14px; width: max-content; min-width: 100%; align-items: center; }
+.page { position: relative; width: calc(var(--w) * var(--zoom) * 1px); height: calc(var(--h) * var(--zoom) * 1px); background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 6px 20px rgba(0, 0, 0, .12); overflow: hidden; }
+.page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.page .texts, .page .links { position: absolute; left: 0; top: 0; width: calc(var(--w) * 1px); height: calc(var(--h) * 1px); transform: scale(var(--zoom)); transform-origin: 0 0; }
+.page .links { pointer-events: none; } .page .links a { position: absolute; pointer-events: auto; border-radius: 2px; }
+.texts span { position: absolute; white-space: pre; color: transparent; transform-origin: 0 0; cursor: text; }
+.texts br { user-select: text; }
+.texts ::selection { background: rgba(21, 101, 216, .3); color: transparent; }
+::highlight(trouve) { background: rgba(255, 225, 0, .45); color: transparent; } ::highlight(trouve-ici) { background: rgba(255, 130, 0, .6); color: transparent; }
+.page .fail { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #66666e; font-size: 14px; }
+@media (hover: hover) and (pointer: fine) { .page .links a:hover { background: rgba(21, 101, 216, .14); } }
+#finder { position: fixed; top: 56px; right: 14px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 5px 5px 5px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); }
+#finder input { width: 210px; height: 30px; border: 0; outline: none; background: none; color: var(--bright); font: 14px 'Onest', sans-serif; }
+#finder:focus-within { border-color: var(--yellow); } :root[data-theme="light"] #finder:focus-within { border-color: var(--blue); }
+#found { min-width: 62px; padding-right: 6px; text-align: right; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#finder button { width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--text); font-size: 17px; line-height: 1; cursor: pointer; }
+#outline { position: fixed; top: 48px; bottom: 0; left: 0; z-index: 1; width: 270px; padding: 10px 8px 24px; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); }
+#outline button { display: block; width: 100%; padding: 6px 12px; border: 0; border-radius: 7px; background: none; color: var(--text); font: 13px/1.4 'Onest', sans-serif; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+#outline button:disabled { color: var(--muted); cursor: default; } #outline button:focus-visible { outline-offset: -2px; }
+#bar [aria-expanded="true"] { background: var(--elev); color: var(--bright); }
+@media (min-width: 900px) { .with-toc.has-pdf:not(.vide) #view { margin-left: 270px; } }
+@media (hover: hover) and (pointer: fine) { #finder button:hover, #outline button:not(:disabled):hover { background: var(--elev); color: var(--bright); } }
+#lock { display: flex; gap: 8px; margin: 0 0 12px; }
+#lock input { width: 220px; height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--elev); color: var(--bright); font: 14px 'Onest', sans-serif; }
+
 #empty { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
 #hen { width: 88px; height: 88px; } #empty h2 { margin: 18px 0 4px; font-size: 20px; color: var(--bright); text-wrap: balance; }
 #empty p { margin: 0 0 22px; color: var(--muted); overflow-wrap: anywhere; }
@@ -72,10 +105,12 @@ body { background: var(--base); min-height: 100%; height: auto; }
 @media (max-width: 760px) { .paper { padding: 32px 24px; } #bar { gap: 4px; padding-left: 12px; } #bar button { padding: 0 7px; } }
 
 @media print {
-  #bar, #note, #empty, #drop, #sheets { display: none !important; }
+  #bar, #note, #empty, #drop, #sheets, #finder, #outline { display: none !important; }
   body, .paper.text { background: #fff; color: #000; } #view { padding: 0; overflow: visible; }
   .grid:not(.vide), .grid:not(.vide) #view { display: block; height: auto; overflow: visible; background: #fff; }
   .sheet { zoom: 1; color: #000; } .sheet th { position: static; } .sheet thead { display: table-header-group; }
+  .has-pdf #view { padding: 0; margin: 0 !important; } .pdf { display: block; width: auto; min-width: 0; }
+  .page { width: 100%; height: auto; aspect-ratio: var(--w) / var(--h); max-height: 100vh; box-shadow: none; break-after: page; break-inside: avoid; } .page canvas { object-fit: contain; } .page .texts, .page .links { display: none; }
   .paper { zoom: 1; width: auto; max-width: none; min-height: 0; padding: 0; box-shadow: none; }
   .paper hr.page { break-after: page; border: 0; margin: 0; } .paper .table { overflow: visible; } .paper tr, .paper img { break-inside: avoid; }
 }

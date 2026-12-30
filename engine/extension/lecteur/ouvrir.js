@@ -9,6 +9,8 @@ const starts = (b, ...sig) => sig.every((x, i) => b[i] === x);
 
 export function detect(name, bytes) {
   const ext = extOf(name);
+  // « %PDF- » peut être précédé de quelques octets parasites.
+  if (new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF-')) return 'pdf';
   if (starts(bytes, 0x50, 0x4b)) return 'zip';
   if (starts(bytes, 0xd0, 0xcf, 0x11, 0xe0)) return 'ole';
   if (starts(bytes, 0x7b, 0x5c, 0x72, 0x74, 0x66)) return 'rtf'; // {\rtf
@@ -25,11 +27,12 @@ export function decodeText(bytes) {
 
 export const UNKNOWN = 'Ce format n’est pas encore pris en charge.';
 
-// Rend { nodes, note }, ou { sheets, note } pour un tableur : note prévient de ce qui n'est pas affiché.
+// Rend { pdf: true } (affiché par pages/lecteur-pdf.js), { nodes, note }, ou { sheets, note } pour un tableur : note prévient de ce qui n'est pas affiché.
 export async function openDocument(name, bytes) {
   if (!bytes.length) throw new Error('Ce fichier est vide.');
   if (bytes.length > MAX_FILE) throw new Error('Ce fichier dépasse 200 Mo.');
   switch (detect(name, bytes)) {
+    case 'pdf': return { pdf: true };
     case 'zip': {
       const zip = await openZip(bytes);
       const mime = zip.has('mimetype') ? await zip.text('mimetype') : '';

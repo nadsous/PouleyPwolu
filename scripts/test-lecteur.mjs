@@ -208,3 +208,157 @@ test('CSV : guillemets, retours à la ligne, séparateur deviné, 10 000 lignes 
   assert.equal(long.rows.length, 10000);
   assert.equal(long.more, true);
 });
+
+// ── PDF ──
+const { Pdf, Lexer, Stream } = await import('../engine/extension/lecteur/pdf/parse.js');
+const { Painter, pageLinks, pageMatrix } = await import('../engine/extension/lecteur/pdf/draw.js');
+const filters = await import('../engine/extension/lecteur/pdf/filters.js');
+const { md5, rc4 } = await import('../engine/extension/lecteur/pdf/crypt.js');
+const { makeFunction, colorSpace } = await import('../engine/extension/lecteur/pdf/color.js');
+const { readCmap } = await import('../engine/extension/lecteur/pdf/fonts.js');
+const { TrueType } = await import('../engine/extension/lecteur/pdf/glyphs.js');
+const { deflateSync } = await import('node:zlib');
+const ascii = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
+const string = (b) => Buffer.from(b).toString('latin1');
+const lines = async (pdf, page = 0) => (await new Painter(pdf, null).page(pdf.pages[page], 1)).items.map((i) => i.s);
+
+// PDF écrit à la main : { numéro: 'corps' }, table xref juste.
+function pdfOf(objects, { trailer = '/Root 1 0 R', before = '', broken = false } = {}) {
+  let out = before + '%PDF-1.7\n'; const at = {};
+  for (const [n, body] of Object.entries(objects)) { at[n] = out.length - before.length; out += `${n} 0 obj\n${body}\nendobj\n`; }
+  const size = Math.max(...Object.keys(objects).map(Number)) + 1; const start = out.length - before.length;
+  out += `xref\n0 ${size}\n0000000000 65535 f \n`;
+  for (let i = 1; i < size; i++) out += at[i] === undefined ? '0000000000 00000 f \n' : `${String(at[i] + (broken ? 7 : 0)).padStart(10, '0')} 00000 n \n`;
+  return ascii(out + `trailer\n<< /Size ${size} ${trailer} >>\nstartxref\n${broken ? 3 : start}\n%%EOF`);
+}
+const content = (s, more = '') => `<< /Length ${s.length} ${more}>>\nstream\n${s}\nendstream`;
+const simple = (text, more = {}) => ({ 1: '<< /Type /Catalog /Pages 2 0 R >>', 2: '<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 100] >>', 3: '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>', 4: content(text), 5: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', ...more });
+const HELLO = 'BT /F 12 Tf 10 50 Td (Bonjour \\351t\\351) Tj ET';
+
+test('PDF : table classique, octets avant l’en-tête, table fausse réparée', async () => {
+  for (const options of [{}, { before: 'déchets\n' }, { broken: true }]) {
+    const pdf = await Pdf.open(pdfOf(simple(HELLO), options));
+    assert.deepEqual(await lines(pdf), ['Bonjour été'], JSON.stringify(options));
+    assert.deepEqual([pdf.pages[0].width, pdf.pages[0].height], [200, 100]);
+    assert.equal(!!pdf.repaired, !!options.broken);
+  }
+  const cut = pdfOf(simple(HELLO)); const pdf = await Pdf.open(cut.subarray(0, string(cut).indexOf('xref\n0')));
+  assert.deepEqual(await lines(pdf), ['Bonjour été']);
+});
+
+test('PDF : une mise à jour ajoutée à la fin remplace l’ancien objet', async () => {
+  const first = string(pdfOf(simple(HELLO))); const prev = first.lastIndexOf('xref\n0'); const at = first.length + 1;
+  const body = `\n4 0 obj\n${content('BT /F 12 Tf 10 50 Td (Nouveau) Tj ET')}\nendobj\n`;
+  const pdf = await Pdf.open(ascii(first + body + `xref\n4 1\n${String(at).padStart(10, '0')} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R /Prev ${prev} >>\nstartxref\n${first.length + body.length}\n%%EOF`));
+  assert.deepEqual(await lines(pdf), ['Nouveau']); assert.ok(!pdf.repaired);
+});
+
+test('PDF : polices intégrées, sommaire, liens, xref en flux et chiffrement', async () => {
+  for (const [name, password] of [['guide.pdf', ''], ['guide-flux.pdf', ''], ['guide-rc4.pdf', ''], ['guide-aes128.pdf', 'poule'], ['guide-aes256.pdf', 'poule'], ['guide-aes128.pdf', 'coq'], ['guide-aes256.pdf', 'coq'], ['guide-rc4.pdf', 'coq']]) {
+    const pdf = await Pdf.open(await fixture(name), password);
+    assert.ok(!pdf.repaired, name); assert.equal(pdf.pages.length, 3);
+    assert.deepEqual((await lines(pdf)).slice(0, 2), ['Bien démarrer', 'Le maïs doré près de la clôture.'], name + ' ' + password);
+    assert.deepEqual((await pdf.outline()).map((o) => [o.title, o.level, o.page]), [['Bien démarrer', 0, 0], ['Les œufs', 1, 1], ['Le renard', 0, 2]]);
+    const links = await pageLinks(pdf, pdf.pages[0]);
+    assert.equal(links[0].url, 'https://example.com/guide'); assert.equal(links[1].page, 2);
+  }
+  for (const name of ['guide-aes128.pdf', 'guide-aes256.pdf']) {
+    await assert.rejects(Pdf.open(await fixture(name)), (e) => e.password && !e.wrong);
+    await assert.rejects(Pdf.open(await fixture(name), 'renard'), (e) => e.password && e.wrong);
+  }
+});
+
+test('PDF : filtres', async () => {
+  const text = 'Pouley pond des œufs '.repeat(50);
+  assert.equal(Buffer.from(await filters.flate(deflateSync(text))).toString(), text);
+  assert.equal(string(filters.asciiHex(ascii('50 6F 75 6C 65 7>'))), 'Poulep');
+  assert.equal(string(filters.ascii85(ascii('87cURD]i,"Ebo80~>'))), 'Hello World!');
+  assert.deepEqual([...filters.ascii85(ascii('z~>'))], [0, 0, 0, 0]);
+  assert.equal(string(filters.runLength(Uint8Array.of(2, 65, 66, 67, 254, 68, 128, 9))), 'ABCDDD');
+  assert.deepEqual([...filters.lzw(Uint8Array.of(0x80, 0x0b, 0x60, 0x50, 0x22, 0x0c, 0x0c, 0x85, 0x01))], [45, 45, 45, 45, 45, 65, 45, 45, 45, 66]);
+  assert.deepEqual([...filters.predict(Uint8Array.of(2, 1, 2, 3, 2, 1, 1, 1), { predictor: 12, columns: 3 })], [1, 2, 3, 2, 3, 4]);
+  assert.deepEqual([...filters.predict(Uint8Array.of(1, 5, 1, 1, 4, 1, 1, 1), { predictor: 15, columns: 3 })], [5, 6, 7, 6, 7, 8]);
+  assert.deepEqual([...filters.predict(Uint8Array.of(1, 1, 1), { predictor: 2, columns: 3 })], [1, 2, 3]);
+  await assert.rejects(filters.flate(deflateSync(Buffer.alloc(5e6)), 1e6), /démesuré/);
+  assert.throws(() => filters.runLength(new Uint8Array(2000).fill(129), 1e4), /démesuré/);
+});
+
+test('PDF : MD5 et RC4 conformes aux valeurs publiées', () => {
+  const hex = (b) => Buffer.from(b).toString('hex');
+  assert.equal(hex(md5(ascii(''))), 'd41d8cd98f00b204e9800998ecf8427e');
+  assert.equal(hex(md5(ascii('message digest'))), 'f96b697d7cb7938d525a2f31aaf161d0');
+  assert.equal(hex(md5(ascii('1234567890'.repeat(8)))), '57edf4a22be3c955ac49da2e2107b67a');
+  assert.equal(hex(rc4(ascii('Key'), ascii('Plaintext'))), 'bbf316e8d940af0ad3');
+});
+
+test('PDF : objets lus sans surprise', () => {
+  const read = (s) => new Lexer(ascii(s)).next();
+  assert.equal(string(read('(a\\(b\\)(c)\\n\\101\\\r\n!)')), 'a(b)(c)\nA!');
+  assert.equal(read('/A#20B').name, 'A B');
+  assert.deepEqual([read('-.5'), read('+3'), read('4.'), read('--5')], [-0.5, 3, 4, -5]);
+  assert.equal(read('12 0 R').num, 12);
+  assert.deepEqual(read('[1 0 0 1 0 0]'), [1, 0, 0, 1, 0, 0]);
+  assert.throws(() => read('['.repeat(5000)), /imbriqué/);
+});
+
+test('PDF : boucles, flux démesurés et pages sans fin sont arrêtés', async () => {
+  const opens = async (objects) => lines(await Pdf.open(pdfOf(objects)));
+  // Page, longueur, formulaire et référence qui se désignent eux-mêmes.
+  assert.deepEqual(await opens(simple(HELLO, { 2: '<< /Type /Pages /Kids [2 0 R 3 0 R 2 0 R] /MediaBox [0 0 9 9] >>' })), ['Bonjour été']);
+  assert.deepEqual(await opens(simple(HELLO, { 4: content(HELLO).replace(/Length \d+/, 'Length 4 0 R') })), ['Bonjour été']);
+  assert.deepEqual(await opens(simple(HELLO, { 5: '5 0 R' })), []);
+  const form = simple('/X Do ' + HELLO, { 3: '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /X 6 0 R >> /Font << /F 5 0 R >> >> >>', 6: content('/X Do /X Do', '/Subtype /Form /BBox [0 0 9 9] ') });
+  assert.deepEqual(await opens(form), ['Bonjour été']);
+  // Vingt formulaires qui appellent chacun deux fois le suivant : un million de dessins.
+  const chain = simple('/X7 Do', { 3: '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 6 0 R >>', 6: `<< /XObject << ${Array.from({ length: 21 }, (_, i) => `/X${i + 7} ${i + 7} 0 R`).join(' ')} >> >>` });
+  for (let i = 7; i < 28; i++) chain[i] = content(`/X${i + 1} Do /X${i + 1} Do`, '/Subtype /Form /Resources 6 0 R ');
+  await assert.rejects(opens(chain), /trop complexe/);
+  const bomb = deflateSync(Buffer.alloc(130e6)); const objects = simple(HELLO, { 4: content(string(bomb), '/Filter /FlateDecode ') });
+  await assert.rejects(opens(objects), /démesuré/);
+  await assert.rejects(Pdf.open(ascii('%PDF-1.4\nrien')), /aucune page/);
+});
+
+test('PDF : seules les actions GoTo et URI donnent un lien', async () => {
+  const link = (a) => `<< /Subtype /Link /Rect [0 0 9 9] /A << ${a} >> >>`;
+  const pdf = await Pdf.open(pdfOf(simple(HELLO, { 3: `<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Annots [${link('/S /JavaScript /JS (app.alert\\(1\\))')} ${link('/S /Launch /F (cmd.exe)')} ${link('/S /SubmitForm /F (https://a.fr)')} ${link('/S /URI /URI (https://b.fr)')}] >>` })));
+  assert.deepEqual((await pageLinks(pdf, pdf.pages[0])).map((l) => l.url), ['https://b.fr']);
+});
+
+test('PDF : ToUnicode, largeurs et espaces devinés', async () => {
+  const { map } = readCmap(ascii('1 begincodespacerange <00><FF> endcodespacerange 1 beginbfchar <01> <00660069> endbfchar 2 beginbfrange <02> <04> <0041> <05> <06> [<0058> <0059>] endbfrange'));
+  assert.deepEqual([1, 2, 4, 5, 6].map((c) => map.get(c)), ['fi', 'A', 'C', 'X', 'Y']);
+  assert.ok(readCmap(ascii('1 beginbfrange <0000> <FFFFFFFF> <0041> endbfrange')).map.size <= 65536);
+  const pdf = await Pdf.open(pdfOf(simple('BT /F 10 Tf 10 50 Td [(Deux) -400 (mots) -5000 (loin)] TJ 0 -20 Td (Ligne) Tj ET')));
+  assert.deepEqual(await lines(pdf), ['Deux mots', 'loin', 'Ligne']);
+});
+
+test('PDF : fonctions, couleurs et rotation', async () => {
+  const pdf = await Pdf.open(pdfOf(simple(HELLO))); const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1, `${a} ≠ ${b}`));
+  const dict = (s) => new Lexer(ascii(s)).next();
+  assert.deepEqual((await makeFunction(pdf, dict('<< /FunctionType 2 /Domain [0 1] /C0 [0 1] /C1 [1 0] /N 1 >>')))([0.25]), [0.25, 0.75]);
+  const calc = new Stream(dict('<< /FunctionType 4 /Domain [0 1] /Range [0 1 0 1] >>'), ascii('{ dup 0.5 gt { 1 exch sub } { 2 mul } ifelse 0.1 exch }'));
+  assert.deepEqual((await makeFunction(pdf, calc))([0.25]), [0.1, 0.5]);
+  near((await colorSpace(pdf, dict('/DeviceCMYK'))).rgb([0, 1, 1, 0]), [255, 0, 0]);
+  near((await colorSpace(pdf, dict('[/Indexed /DeviceRGB 1 <000000FF8000>]'))).rgb([1]), [255, 128, 0]);
+  near((await colorSpace(pdf, dict('[/Lab << /WhitePoint [0.9642 1 0.8249] >>]'))).rgb([100, 0, 0]), [255, 255, 255]);
+  // Le coin bas gauche de la page va au bon coin de l'écran.
+  const corner = (rotate) => { const m = pageMatrix({ box: [0, 0, 200, 100], rotate }, 1); return [m[4], m[5]].map((v) => v + 0); };
+  assert.deepEqual([0, 90, 180, 270].map(corner), [[0, 100], [0, 0], [200, 0], [100, 200]]);
+});
+
+test('PDF : police CFF, contours à la bonne taille', async () => {
+  const pdf = await Pdf.open(await fixture('cff.pdf')); assert.deepEqual(await lines(pdf), ['Poule été']);
+  const [font] = pdf.fonts.values(); assert.equal(font.missing, false);
+  const glyphs = font.decode(new Uint8Array()); assert.deepEqual(glyphs, []);
+  const all = []; const decode = font.decode; font.decode = (b) => { const g = decode(b); all.push(...g); return g; }; await lines(pdf);
+  const drawn = all.filter((g) => g.text.trim()); assert.equal(drawn.length, 8);
+  for (const g of drawn) { const nums = g.path.filter(Number.isFinite); assert.ok(g.path.length > 10 && Math.max(...nums) / g.unit < 1.1 && Math.min(...nums) / g.unit > -0.4, g.text); }
+});
+
+test('PDF : contours TrueType, et police abîmée sans blocage', async () => {
+  const bytes = new Uint8Array(await readFile(new URL('../engine/extension/sidebar/Onest-Regular.ttf', import.meta.url)));
+  const font = new TrueType(bytes); const cmap = font.cmaps['3,1'] || font.cmaps['0,3'];
+  const o = font.outline(cmap.get('é'.charCodeAt(0))); assert.ok(o.length > 40 && o.every(Number.isFinite)); assert.equal(o[0], 0); assert.equal(o.at(-1), 4);
+  let seed = 7; const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff);
+  for (let i = 0; i < 30; i++) { const bad = bytes.slice(); for (let k = 0; k < 200; k++) bad[random() % bad.length] = random() & 255; try { const f = new TrueType(bad); for (let g = 0; g < 50; g++) f.outline(g); } catch {} }
+});
