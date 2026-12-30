@@ -62,6 +62,48 @@ if (chrome.extension && chrome.extension.inIncognitoContext) location.replace('t
     $('ask').title = 'Demander à ' + AI_PROVIDERS[picker.value].label;
     $('q').focus();
   };
+  // Boîte à outils (lib/outils.js) : le résultat s'affiche sous le champ, rien n'est envoyé.
+  const Outils = PouleyOutils;
+  let asked = 0;
+  let shown = null; // saisie affichée : Entrée copie ce résultat-là, pas un nouvel UUID
+  async function useTool(row, button) {
+    if (row.insert) {
+      $('q').value = row.insert;
+      $('q').focus();
+      return showTool();
+    }
+    if (row.error || row.info) return;
+    const kind = button.querySelector('.kind');
+    const ok = await navigator.clipboard.writeText(row.value).then(() => true, () => false);
+    kind.textContent = ok ? 'Copié' : 'Copie impossible';
+    setTimeout(() => { kind.textContent = row.kind; }, 1400);
+  }
+  async function showTool() {
+    const id = ++asked;
+    const text = $('q').value;
+    const rows = await Outils.results(text);
+    if (id !== asked) return;
+    shown = text;
+    $('f').classList.toggle('tooling', !!rows);
+    $('tool').hidden = !rows;
+    $('tool').replaceChildren(...(rows || []).map((row) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.disabled = !!(row.error || row.info);
+      b.className = row.error ? 'error' : row.insert || row.info ? 'plain' : '';
+      const value = document.createElement('code');
+      value.textContent = row.value;
+      const kind = document.createElement('span');
+      kind.className = 'kind';
+      kind.textContent = row.kind;
+      b.append(kind, value);
+      if (row.color) { const dot = document.createElement('i'); dot.style.background = row.color; b.append(dot); }
+      if (row.note) { const note = document.createElement('small'); note.textContent = row.note; b.append(note); }
+      b.onclick = () => useTool(row, b);
+      return b;
+    }));
+  }
+  $('q').addEventListener('input', showTool);
   $('q').addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing || !(e.shiftKey || (e.ctrlKey && engine2Key))) return;
     e.preventDefault();
@@ -71,6 +113,7 @@ if (chrome.extension && chrome.extension.inIncognitoContext) location.replace('t
     e.preventDefault();
     const q = $('q').value.trim();
     if (!q) return;
+    if (Outils.parse(q)) return Promise.resolve(shown === $('q').value || showTool()).then(() => $('tool').querySelector('button:not(:disabled)')?.click());
     const go = (e.submitter && e.submitter.dataset.go) || 'search';
     if (go === 'ask' || (go === 'search' && q.startsWith('?'))) {
       const provider = AI_PROVIDERS[picker.value];

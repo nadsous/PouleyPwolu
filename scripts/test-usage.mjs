@@ -273,16 +273,16 @@ test('Les adresses reconnues sont partagées par la barre et le nouvel onglet', 
 test('Le formulaire Nouvel onglet ouvre une adresse et garde les autres actions', async () => {
   const nodes = new Map();
   const node = id => {
-    if (!nodes.has(id)) nodes.set(id, { dataset: {}, classList: { remove() {}, add() {} }, addEventListener(type, cb) { this[type] = cb; }, focus() {}, add() {} });
+    if (!nodes.has(id)) nodes.set(id, { dataset: {}, classList: { remove() {}, add() {}, toggle() {} }, style: {}, addEventListener(type, cb) { this[type] = cb; }, focus() {}, add() {}, append() {}, replaceChildren() {}, querySelector: () => null });
     return nodes.get(id);
   };
   const config = require('../engine/extension/lib/config.js');
   const location = { href: '' };
   const context = {
     chrome: { extension: {}, runtime: { onMessage: { addListener() {} } }, storage: { local: { get: async () => ({ state: { settings: { searchEngine: 'comet', searchEngine2: 'duckduckgo' } } }) } } },
-    PouleyConfig: config, PouleyBrands: { svg: () => '' }, PouleyIcons: { svg: () => '' },
+    PouleyConfig: config, PouleyOutils: require('../engine/extension/lib/outils.js'), PouleyBrands: { svg: () => '' }, PouleyIcons: { svg: () => '' },
     PouleySprites: { toSvg: () => '', POULE: {} }, location, Option: class {},
-    document: { hidden: false, getElementById: node, querySelectorAll: () => [], addEventListener() {} },
+    document: { hidden: false, getElementById: node, createElement: tag => node('nouveau ' + tag), querySelectorAll: () => [], addEventListener() {} },
     setTimeout: () => 0, clearTimeout() {}, Date
   };
   vm.runInNewContext(readFileSync(new URL('../engine/extension/pages/newtab.js', import.meta.url), 'utf8'), context);
@@ -293,6 +293,9 @@ test('Le formulaire Nouvel onglet ouvre une adresse et garde les autres actions'
   assert.equal(submit('poule rousse'), config.fill(config.SEARCH_ENGINES.comet.url, 'poule rousse'));
   assert.equal(submit('gh poule'), config.keywordSearch('gh poule').target);
   assert.equal(submit('example.com', 'search2'), config.fill(config.SEARCH_ENGINES.duckduckgo.url, 'example.com'));
+  // Un outil, même mal rempli, ne part ni vers un moteur ni vers une IA.
+  const before = location.href;
+  for (const go of ['search', 'search2', 'ask']) for (const q of ['=jwt secret', '=jwteyJ', '=b64d %%', '=']) assert.equal(submit(q, go), before);
   let submitted;
   node('f').requestSubmit = button => { submitted = button; };
   node('q').keydown({ key: 'Enter', shiftKey: true, preventDefault() {} });
