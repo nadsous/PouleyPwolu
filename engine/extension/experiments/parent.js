@@ -1363,6 +1363,8 @@ this.pouleyPrivate = class extends ExtensionAPI {
   getAPI(context) {
     const { extension } = context;
     const tabManager = extension.tabManager;
+    let errorWatch = null;
+    context.callOnClose({ close() { errorWatch?.stop(); } });
 
     // Chaque nouvelle fenêtre reçoit la barre PouleyPwolu.
     const onWindow = {
@@ -1697,6 +1699,38 @@ this.pouleyPrivate = class extends ExtensionAPI {
           const answer = await prompt.asyncConfirmEx(oneWindow(context, windowId).browsingContext,
             prompt.MODAL_TYPE_INTERNAL_WINDOW, title, text, flags, okLabel, null, null, null, false);
           return answer.get("buttonNumClicked") === 0;
+        },
+
+        // Rapport de bug (core/rapport.js) : erreurs JavaScript d'un seul onglet, entre ces deux
+        // appels. L'acteur n'existe que pendant ce temps et n'écoute que cet onglet.
+        async watchErrors(tabId) {
+          errorWatch?.stop();
+          const { browserId } = tabManager.get(tabId).browser;
+          const errors = [];
+          const seen = (subject) => {
+            const e = subject.wrappedJSObject;
+            if (e.browserId === browserId && errors.length < 200) errors.push({ text: e.text, source: e.source, line: e.line });
+          };
+          const esModuleURI = "resource://builtin-addons/pouleypwolu/experiments/rapport-acteur.sys.mjs";
+          Services.ppmm.sharedData.set("pouley:rapport", browserId);
+          Services.ppmm.sharedData.flush();
+          Services.obs.addObserver(seen, "pouley-rapport-erreur");
+          ChromeUtils.registerWindowActor("PouleyRapport", {
+            allFrames: true, safeForUntrustedWebProcess: true, matches: ["http://*/*", "https://*/*"],
+            parent: { esModuleURI }, child: { esModuleURI, events: { DOMWindowCreated: {} } },
+          });
+          errorWatch = { errors, stop() {
+            errorWatch = null;
+            Services.obs.removeObserver(seen, "pouley-rapport-erreur");
+            ChromeUtils.unregisterWindowActor("PouleyRapport");
+            Services.ppmm.sharedData.delete("pouley:rapport");
+          } };
+        },
+        async stopErrors() {
+          const errors = errorWatch?.errors || [];
+          errorWatch?.stop();
+          const build = Number(Services.sysinfo.getProperty("build", 0));
+          return { errors, system: `Windows ${build >= 22000 ? 11 : 10} (${build})` };
         },
 
         async clearSiteCache(tabId, origin) {

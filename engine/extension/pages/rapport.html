@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Rapport de bug</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="rapport.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Rapport de bug <span class="tag">Sur ce PC</span></h1>
+    <span class="grow"></span>
+    <span id="status" role="status"></span>
+    <button class="btn sm" id="save">Enregistrer (ZIP)</button>
+    <button class="btn sm primary" id="copy">Copier en Markdown</button>
+  </header>
+  <main id="report" hidden>
+    <p>Relis avant de partager. Décoche ce que tu ne veux pas donner. Rien n’est envoyé par PouleyPwolu.</p>
+    <p id="late" hidden>La collecte s’est arrêtée seule après 5 minutes.</p>
+    <label for="title">Titre</label>
+    <input id="title" maxlength="120">
+    <label for="steps">Ce que tu as fait, et ce qui s’est passé</label>
+    <textarea id="steps" rows="5" maxlength="6000" placeholder="1. J’ouvre le panier&#10;2. Je clique sur Payer&#10;Le bouton ne fait rien."></textarea>
+    <section id="shot-box">
+      <h2>Capture</h2>
+      <label class="line"><input type="checkbox" id="with-shot" checked><span>Joindre la capture<small>Elle peut montrer des données privées : nom, adresse, message.</small></span></label>
+      <img id="shot" alt="Capture de la page au moment du bug">
+    </section>
+    <section><h2>Contexte</h2><div id="context"></div></section>
+    <section><h2>Erreurs JavaScript <small id="n-errors"></small></h2><div id="errors"></div></section>
+    <section><h2>Requêtes échouées <small id="n-requests"></small></h2><div id="requests"></div></section>
+    <section id="repo-box" hidden>
+      <h2>Ouvrir une issue</h2>
+      <p>Le texte part dans l’adresse du formulaire. Ajoute la capture toi-même, puis envoie.</p>
+      <div class="send"><select id="repo" aria-label="Dépôt"></select><button class="btn sm" id="issue">Préremplir le formulaire</button></div>
+    </section>
+  </main>
+  <main id="none" class="empty" hidden><b>Aucun rapport</b>Ouvre le site qui a un problème, puis « Signaler un bug sur cette page » dans la palette.</main>
+  <script type="module" src="rapport.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

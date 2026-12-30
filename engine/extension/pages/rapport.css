@@ -1,0 +1,22 @@
+main { max-width: 760px; margin: 0 auto; padding: 22px 28px 80px; }
+main > p { margin: 0 0 18px; color: var(--muted); }
+#late { color: var(--num); }
+#status { color: var(--str); font-size: 13px; }
+main > label { display: block; margin: 0 0 6px; color: var(--bright); font-weight: 600; font-size: 14px; }
+#title, #steps { width: 100%; margin-bottom: 18px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--bright); font: inherit; }
+#steps { resize: vertical; }
+section { margin-top: 26px; }
+h2 { margin: 0 0 8px; font-size: 15px; color: var(--bright); }
+h2 small { font-weight: 400; color: var(--muted); }
+.line { display: grid; grid-template-columns: 18px 1fr; gap: 12px; align-items: start; padding: 8px 10px; margin: 0 -10px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+.line input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--yellow); }
+.line small { display: block; color: var(--muted); font-size: 13px; }
+.line b { font-weight: 400; color: var(--muted); }
+.line code { font: 12.5px/1.6 'JetBrains Mono', monospace; color: var(--bright); overflow-wrap: anywhere; }
+.line:has(input:not(:checked)) > span { opacity: .45; text-decoration: line-through; }
+#shot { display: block; width: 100%; margin-top: 8px; border-radius: 12px; border: 1px solid var(--line); }
+#shot-box:has(#with-shot:not(:checked)) #shot { display: none; }
+#shot-box .line > span { text-decoration: none; }
+.send { display: flex; gap: 8px; flex-wrap: wrap; }
+.send select { flex: 1; min-width: 200px; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--elev); color: var(--bright); font: inherit; font-size: 13px; }
+@media (hover: hover) and (pointer: fine) { .line:hover { background: var(--panel); } }

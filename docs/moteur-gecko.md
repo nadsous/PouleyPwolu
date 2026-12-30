@@ -16,6 +16,8 @@ Ctrl+S masque la barre latérale sans fermer le panneau.
 
 Ctrl+T et le bouton + ouvrent la page de recherche. Sous la recherche, **Ajouter un lien** crée une tuile vers un site (douze au plus). Survole une tuile pour la modifier ou la retirer, glisse-la pour la déplacer. L’icône vient d’un onglet ou d’un favori du même site. Sinon, une initiale s’affiche : aucun service d’icônes n’est contacté. Ctrl+K conserve la palette.
 
+**Rapport de bug** : palette (Ctrl+K), « Signaler un bug sur cette page », puis **Démarrer**. La page se recharge ; reproduis le problème, entoure-le au stylo, puis **Terminer**. L’écran de relecture permet de retirer chaque ligne, de copier en Markdown, d’enregistrer un ZIP ou de préremplir une issue d’un dépôt ouvert. Un seul onglet est écouté, 5 minutes au plus, et rien n’est envoyé. Les valeurs des adresses et les secrets reconnus sont masqués, mais relis toujours : la capture montre la page telle quelle. Tests : `node --test scripts/test-rapport.mjs` et `python -B scripts/test-rapport.py`.
+
 **Boîte à outils** : dans la palette (Ctrl+K) ou le nouvel onglet, `=` liste les outils : `=uuid`, `=date`, `=b64`, `=b64d`, `=url`, `=urld`, `=jwt`, `=sha256`, `=couleur`. Entrée copie le résultat. Tout est calculé par `lib/outils.js` ; une saisie d’outil, même fausse, n’est envoyée ni à un moteur ni à une IA. Tests : `node --test scripts/test-outils.mjs` et `python -B scripts/test-outils.py`.
 Ctrl+E ouvre ou ferme l’assistant sélectionné dans les réglages. Maj+Entrée pose
 une question à l’IA sélectionnée dans le nouvel onglet. Si un moteur IA est le
