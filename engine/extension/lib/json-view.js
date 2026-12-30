@@ -36,7 +36,11 @@
 .jv .gone { display: none; }
 `;
 
-  const type = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+  // Un nombre que JavaScript arrondirait garde son texte d'origine (JSON.rawJSON) : il s'affiche
+  // et se copie tel quel.
+  const isRaw = (v) => !!JSON.isRawJSON && JSON.isRawJSON(v);
+  const type = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : isRaw(v) ? 'number' : typeof v);
+  const show = (v) => (isRaw(v) ? v.rawJSON : String(v));
   const isUrl = (s) => /^(https?:\/\/|pouley:\/\/|chrome-extension:\/\/)[^\s"]+$/.test(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const quote = (s) => JSON.stringify(s);
@@ -54,7 +58,7 @@
         if (isUrl(v)) { const a = el('a', 's', quote(v)); a.href = v; a.target = '_blank'; a.rel = 'noreferrer'; return a; }
         return el('span', 's', quote(v));
       }
-      if (t === 'number') return el('span', 'n', String(v));
+      if (t === 'number') return el('span', 'n', show(v));
       if (t === 'boolean') return el('span', 'b', String(v));
       return el('span', 'z', 'null');
     }
@@ -158,5 +162,150 @@
     }
   }
 
-  return { CSS, render, setAll, filter, highlight, parseError };
+  // JSON.parse sans perte sur les grands nombres. La fonction de relecture coûte cher : elle ne
+  // sert que si le texte contient un nombre assez long pour être arrondi.
+  function parse(text) {
+    if (!JSON.rawJSON || !/\d[\d.]{15}|\d[eE]\+?\d{3}/.test(text)) return JSON.parse(text);
+    return JSON.parse(text, (key, v, ctx) => {
+      if (typeof v !== 'number' || !ctx || !ctx.source || String(v) === ctx.source) return v;
+      const long = ctx.source.replace(/[eE].*/, '').replace(/\D/g, '').replace(/^0+/, '').length > 15;
+      return long || !Number.isFinite(v) ? JSON.rawJSON(ctx.source) : v;
+    });
+  }
+
+  // JSON Lines : une valeur par ligne. Les lignes fausses sont signalées, pas les autres masquées.
+  function parseLines(text) {
+    const values = [];
+    const errors = [];
+    text.replace(/^\uFEFF/, '').split('\n').forEach((line, i) => {
+      if (!line.trim()) return;
+      try { values.push(parse(line)); } catch { errors.push({ line: i + 1, text: line.trim().slice(0, 200) }); }
+    });
+    return { values, errors };
+  }
+
+  // Texte d'une page → { data, lines, errors }, ou null si ce n'est pas du JSON.
+  function read(text, { lines = false } = {}) {
+    if (!lines) {
+      if (!/^\s*[[{]/.test(text)) return null;
+      try { return { data: parse(text), lines: false, errors: [] }; } catch {}
+      if (!/\n\s*\S/.test(text)) return null;
+    }
+    const { values, errors } = parseLines(text);
+    // Sans l'extension .jsonl, il faut une majorité de lignes valides.
+    if (!values.length || (!lines && (values.length < 2 || values.length <= errors.length))) return null;
+    return { data: values, lines: true, errors };
+  }
+
+  const step = (path, k) => (typeof k === 'number' ? `${path}[${k}]` : /^[A-Za-z_$][\w$]*$/.test(k) ? `${path}.${k}` : `${path}[${quote(k)}]`);
+  const isObj = (v) => type(v) === 'object';
+  const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+  // Différences entre deux valeurs : [{ sign: '+' | '−' | '~', path, before, after }].
+  // Les listes d'objets sont rapprochées par « id » quand il est unique, sinon par position,
+  // après avoir retiré le début et la fin identiques : un ajout ne décale pas tout le reste.
+  function diff(before, after) {
+    const out = [];
+    const add = (sign, path, a, b) => out.push({ sign, path, before: a, after: b });
+    const ids = (list) => {
+      if (!list.length || !list.every((x) => isObj(x) && Object.hasOwn(x, 'id') && ['number', 'string'].includes(type(x.id)))) return null;
+      const map = new Map(list.map((x, i) => [JSON.stringify(x.id), i]));
+      return map.size === list.length ? map : null;
+    };
+    const walk = (a, b, path) => {
+      const t = type(a);
+      if (t !== type(b) || (t !== 'object' && t !== 'array')) { if (!same(a, b)) add('~', path, a, b); return; }
+      if (t === 'object') {
+        for (const k of Object.keys(a)) if (!Object.hasOwn(b, k)) add('−', step(path, k), a[k]);
+        for (const k of Object.keys(b)) {
+          if (Object.hasOwn(a, k)) walk(a[k], b[k], step(path, k));
+          else add('+', step(path, k), undefined, b[k]);
+        }
+        return;
+      }
+      const from = ids(a);
+      const to = from && ids(b);
+      if (to) {
+        for (const [id, i] of from) if (!to.has(id)) add('−', step(path, i), a[i]);
+        for (const [id, i] of to) {
+          if (from.has(id)) walk(a[from.get(id)], b[i], step(path, i));
+          else add('+', step(path, i), undefined, b[i]);
+        }
+        return;
+      }
+      let start = 0;
+      while (start < a.length && start < b.length && same(a[start], b[start])) start++;
+      let end = 0;
+      while (end < a.length - start && end < b.length - start && same(a[a.length - 1 - end], b[b.length - 1 - end])) end++;
+      const common = Math.min(a.length, b.length) - end;
+      for (let i = start; i < common; i++) walk(a[i], b[i], step(path, i));
+      for (let i = Math.max(start, common); i < a.length - end; i++) add('−', step(path, i), a[i]);
+      for (let i = Math.max(start, common); i < b.length - end; i++) add('+', step(path, i), undefined, b[i]);
+    };
+    walk(before, after, '$');
+    return out;
+  }
+
+  // Type TypeScript déduit d'une valeur. Une clé absente de certains éléments est facultative.
+  function typescript(value, name = 'Reponse') {
+    const blank = () => ({ kinds: new Set(), objects: 0, keys: new Map(), item: null });
+    const learn = (s, v) => {
+      const t = type(v);
+      if (t === 'object') {
+        s.objects++;
+        for (const [k, x] of Object.entries(v)) {
+          if (!s.keys.has(k)) s.keys.set(k, { seen: 0, shape: blank() });
+          const key = s.keys.get(k);
+          key.seen++;
+          learn(key.shape, x);
+        }
+      } else if (t === 'array') {
+        s.item ||= blank();
+        for (const x of v) learn(s.item, x);
+      } else s.kinds.add(t);
+      return s;
+    };
+    const kinds = (s, pad) => {
+      const parts = [];
+      if (s.objects) {
+        const inner = pad + '  ';
+        const lines = [...s.keys].map(([k, { seen, shape }]) =>
+          `${inner}${/^[A-Za-z_$][\w$]*$/.test(k) ? k : quote(k)}${seen < s.objects ? '?' : ''}: ${write(shape, inner)};\n`);
+        parts.push(lines.length ? `{\n${lines.join('')}${pad}}` : 'Record<string, never>');
+      }
+      if (s.item) {
+        const item = kinds(s.item, pad);
+        parts.push(item.length === 1 ? item[0] + '[]' : `Array<${item.join(' | ')}>`);
+      }
+      for (const k of ['string', 'number', 'boolean', 'null']) if (s.kinds.has(k)) parts.push(k);
+      return parts.length ? parts : ['unknown'];
+    };
+    const write = (s, pad) => kinds(s, pad).join(' | ');
+    return `export type ${name} = ${write(learn(blank(), value), '')};\n`;
+  }
+
+  // Liste d'objets → colonnes et lignes, ou null.
+  function table(value) {
+    if (!Array.isArray(value) || !value.length || !value.every(isObj)) return null;
+    const columns = [...new Set(value.flatMap((o) => Object.keys(o)))];
+    return columns.length ? { columns, rows: value } : null;
+  }
+  const cell = (o, k) => {
+    if (!Object.hasOwn(o, k) || o[k] === null) return '';
+    const t = type(o[k]);
+    return t === 'object' || t === 'array' ? JSON.stringify(o[k]) : show(o[k]);
+  };
+
+  // CSV (RFC 4180). Un texte qui commence par = + - @ serait lu comme une formule par un
+  // tableur : une apostrophe le neutralise. Les vrais nombres négatifs restent des nombres.
+  function csv({ columns, rows }) {
+    const field = (text, number) => {
+      const safe = !number && /^\s*[=+\-@]|^[\t\r]/.test(text) ? "'" + text : text;
+      return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    };
+    return [columns.map((c) => field(c)), ...rows.map((o) => columns.map((c) => field(cell(o, c), type(o[c]) === 'number')))]
+      .map((line) => line.join(',')).join('\r\n') + '\r\n';
+  }
+
+  return { CSS, render, setAll, filter, highlight, parseError, parse, read, diff, typescript, table, cell, csv };
 });

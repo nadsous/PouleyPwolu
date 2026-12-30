@@ -1227,7 +1227,7 @@
         { type: 'memory', label: 'Mémoire disponible' },
       ].filter(Boolean);
       case 'dev': return [
-        { type: 'bool', set: 'jsonViewer', name: 'visionneuse_json', label: 'Visionneuse JSON', help: 'Les pages qui renvoient du JSON (API, fichiers .json) s’affichent en arbre coloré : replier, filtrer, copier le chemin d’une clé (clic sur la clé), vue formatée ou brute.' },
+        { type: 'bool', set: 'jsonViewer', name: 'visionneuse_json', label: 'Visionneuse JSON', help: 'Les pages qui renvoient du JSON (API, fichiers .json) s’affichent en arbre coloré : replier, filtrer, copier le chemin d’une clé (clic sur la clé), tableau et CSV, types TypeScript. « Comparer » garde la réponse jusqu’à la fermeture du navigateur pour montrer ce qui change.' },
         { type: 'actions', help: 'Le dernier site affiché :', items: [
           { label: 'Outils de développement', cmd: 'dev --outils', run: () => api.cmd('tab.devtools') },
           { label: 'Code source', cmd: 'dev --source', run: () => api.cmd('dev.source') },

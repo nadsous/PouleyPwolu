@@ -87,6 +87,9 @@ pref("devtools.netmonitor.persistlog", false);
 pref("devtools.netmonitor.visibleColumns", "[\"status\",\"method\",\"domain\",\"file\",\"initiator\",\"type\",\"transferred\",\"contentSize\",\"waterfall\"]");
 // Inspecteur : la vue en trois colonnes (règles CSS et calculées côte à côte).
 pref("devtools.inspector.three-pane-enabled", true);
+// JSON : la visionneuse de PouleyPwolu (content/json-viewer.js) à la place de celle de Firefox,
+// qui prendrait la page avant elle.
+pref("devtools.jsonview.enabled", false);
 
 // ── Langues ─────────────────────────────────────────────────────────────────
 // Les paquets de langue fournis (distribution\extensions) sont ceux de Mozilla avec la
