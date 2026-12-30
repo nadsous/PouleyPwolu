@@ -194,6 +194,10 @@ Changer `firefox`, `url` et `sha256` dans `engine/source.lock.json` (empreintes 
    fenêtres privées passent par Tor. Ponts (pays qui bloquent Tor) : plus tard.
    - `tor.exe` du Tor Project (BSD-3) fourni avec PouleyPwolu, lancé seulement à
      l'ouverture d'une fenêtre Tor (barre de connexion), arrêté à sa fermeture ;
+   - port SOCKS libre choisi à chaque démarrage et dossier `tor` dans le dossier local du
+     profil : deux PouleyPwolu peuvent ouvrir Tor en même temps. Si Tor s'arrête, ses fenêtres
+     ne chargent plus rien. Rien n'y part en direct, même `localhost` ou un site de la liste
+     « Pas de proxy pour » : ces adresses sont refusées. Test avec un faux Tor local : `python -B scripts/test-tor.py` ;
    - seul le trafic de cette fenêtre passe par Tor (proxy SOCKS, DNS compris : les sites
      `.onion` fonctionnent), le reste de la navigation garde sa vitesse ;
    - dans cette fenêtre : protection contre l'empreinte (`resistFingerprinting` des

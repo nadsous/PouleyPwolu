@@ -950,8 +950,15 @@ function parseCsv(text) {
 // le mode Tor est actif, tout ce que chargent les fenêtres privées passe par Tor (proxy
 // SOCKS, noms de domaine résolus par Tor) ; si Tor s'arrête, ces connexions échouent au
 // lieu de partir en direct.
-const TOR_PORT = 9155;
-const tor = { proc: null, progress: 0, state: "off", error: "", filter: null, starting: null, active: false };
+// Le port est choisi par Windows à chaque démarrage et lu dans le journal de tor.exe : on ne
+// parle jamais à un port que notre tor.exe n'a pas ouvert.
+const tor = { proc: null, proxy: null, progress: 0, state: "off", error: "", filter: null, starting: null, active: false };
+
+function torProxy(host, port) {
+  const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(Ci.nsIProtocolProxyService);
+  return pps.newProxyInfo("socks", host, port, "", "",
+    Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST, 0xffffffff, null);
+}
 
 function torExe() {
   const dir = Services.dirsvc.get("GreBinD", Ci.nsIFile).path;
@@ -969,15 +976,57 @@ function isPrivateChannel(channel) {
 function registerTorFilter() {
   if (tor.filter) return;
   const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(Ci.nsIProtocolProxyService);
-  const info = pps.newProxyInfo("socks", "127.0.0.1", TOR_PORT, "", "",
-    Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST, 0xffffffff, null);
+  // Tor arrêté : adresse à laquelle Windows refuse toujours de se connecter, donc un échec.
+  const closed = torProxy("0.0.0.0", 1);
   tor.filter = {
     QueryInterface: ChromeUtils.generateQI(["nsIProtocolProxyChannelFilter"]),
     applyFilter(channel, defaultProxy, callback) {
-      callback.onProxyFilterResult(tor.active && isPrivateChannel(channel) ? info : defaultProxy);
+      callback.onProxyFilterResult(tor.active && isPrivateChannel(channel) ? tor.proxy || closed : defaultProxy);
     },
   };
   pps.registerChannelFilter(tor.filter, 0);
+  // Firefox ignore ce filtre pour localhost et la liste « Pas de proxy pour » : dernier contrôle
+  // avant la connexion, tout ce qui ne passe pas par notre Tor est annulé.
+  Services.obs.addObserver((subject) => {
+    if (!tor.active) return;
+    const channel = subject.QueryInterface(Ci.nsIHttpChannel);
+    if (!isPrivateChannel(channel)) return;
+    const used = channel.QueryInterface(Ci.nsIProxiedChannel).proxyInfo;
+    const own = [tor.proxy, closed].some((p) => p && used && used.type === p.type && used.host === p.host && used.port === p.port);
+    if (!own) channel.cancel(Cr.NS_ERROR_PROXY_CONNECTION_REFUSED);
+  }, "http-on-modify-request");
+}
+
+// Un dossier par profil : deux tor.exe ne peuvent pas partager le même. L'ancien dossier commun
+// est repris par le premier profil qui ouvre Tor, pour garder ses relais d'entrée.
+async function torDataDir() {
+  const data = PathUtils.join(Services.dirsvc.get("ProfLD", Ci.nsIFile).path, "tor");
+  const old = PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "Tor");
+  if (!(await IOUtils.exists(data)) && (await IOUtils.exists(old))) {
+    try {
+      // Verrou impossible à supprimer : un tor.exe s'en sert encore, on n'y touche pas.
+      await IOUtils.remove(PathUtils.join(old, "lock"), { ignoreAbsent: true });
+      await IOUtils.move(old, data);
+    } catch (err) {
+      console.warn("Tor : ancien dossier laissé en place", err);
+    }
+  }
+  await IOUtils.makeDirectory(data, { createAncestors: true });
+  return data;
+}
+
+// Journal de tor.exe → phrase affichée sur la page Tor.
+function torFailure(log) {
+  if (/another Tor process is running/i.test(log)) {
+    return "Tor tourne déjà pour ce profil. Ferme l'autre PouleyPwolu, ou attends quelques secondes, puis réessaie.";
+  }
+  if (/Could not bind|Failed to bind/i.test(log)) {
+    return "Windows n'a pas laissé Tor ouvrir un port local. Vérifie ton antivirus ou ton pare-feu, puis réessaie.";
+  }
+  if (/permission denied|Couldn't (create|access).*director/i.test(log)) {
+    return "Tor ne peut pas écrire dans son dossier. Vérifie l'espace disque et ton antivirus, puis réessaie.";
+  }
+  return "Tor s'est arrêté avant d'être connecté. Réessaie ; si ça continue, vérifie ton antivirus.";
 }
 
 async function startTor() {
@@ -985,18 +1034,19 @@ async function startTor() {
   if (tor.starting) return tor.starting;
   tor.starting = (async () => {
     const exe = torExe();
-    if (!(await IOUtils.exists(exe))) throw new Error("tor.exe absent de cette version de PouleyPwolu");
-    const data = PathUtils.join(Services.dirsvc.get("LocalAppData", Ci.nsIFile).path, "PouleyPwolu", "Tor");
-    await IOUtils.makeDirectory(data, { createAncestors: true });
+    if (!(await IOUtils.exists(exe))) {
+      throw new Error("tor.exe est absent. Réinstalle PouleyPwolu, ou vérifie que ton antivirus ne l'a pas supprimé.");
+    }
     registerTorFilter();
     tor.state = "starting";
     tor.progress = 0;
     tor.error = "";
+    const data = await torDataDir();
     const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
-    tor.proc = await Subprocess.call({
+    const proc = await Subprocess.call({
       command: exe,
       arguments: [
-        "--SocksPort", `127.0.0.1:${TOR_PORT}`,
+        "--SocksPort", "127.0.0.1:auto",
         "--DataDirectory", data,
         "--ClientOnly", "1",
         "--AvoidDiskWrites", "1",
@@ -1007,46 +1057,61 @@ async function startTor() {
       ],
       stderr: "stdout",
     });
-    const proc = tor.proc;
-    let ready;
-    const isReady = new Promise((resolve) => { ready = resolve; });
+    tor.proc = proc;
+    let done;
+    const settled = new Promise((resolve) => { done = resolve; });
     (async () => {
       let buffer = "";
+      let problems = "";
       for (;;) {
-        const chunk = await proc.stdout.readString();
+        const chunk = await proc.stdout.readString().catch(() => "");
         if (!chunk) break;
         buffer += chunk;
         let nl;
         while ((nl = buffer.indexOf("\n")) >= 0) {
           const line = buffer.slice(0, nl);
           buffer = buffer.slice(nl + 1);
+          if (tor.proc !== proc) continue;
+          const port = /\[notice\] Socks listener listening on port (\d+)\./.exec(line);
+          if (port) tor.proxy = torProxy("127.0.0.1", Number(port[1]));
           const m = /Bootstrapped (\d+)%/.exec(line);
           if (m) {
             tor.progress = Number(m[1]);
-            if (tor.progress >= 100) { tor.state = "ready"; ready(); }
+            if (tor.progress >= 100 && tor.proxy) { tor.state = "ready"; done(); }
           }
-          if (/\[err\]/.test(line)) tor.error = line.replace(/^.*\[err\]\s*/, "");
+          if (/\[(warn|err)\]/.test(line)) problems = (problems + line + "\n").slice(-4000);
         }
       }
       if (tor.proc === proc) {
-        tor.proc = null;
-        tor.state = "off";
-        tor.progress = 0;
-        ready();
+        if (tor.state !== "ready") {
+          tor.error = torFailure(problems);
+          console.warn("Tor arrêté :\n" + problems);
+        }
+        resetTor();
       }
+      done();
     })();
-    await isReady;
-    if (tor.state !== "ready") throw new Error(tor.error || "Tor n'a pas pu se connecter");
-  })().finally(() => { tor.starting = null; });
+    await settled;
+    if (tor.proc !== proc || tor.state !== "ready") throw new Error(tor.error || "Connexion à Tor annulée.");
+  })().catch((err) => {
+    if (!tor.proc) resetTor();
+    throw err;
+  }).finally(() => { tor.starting = null; });
   return tor.starting;
+}
+
+// tor.active ne change pas ici : si Tor plante, ses fenêtres restent coupées du réseau.
+function resetTor() {
+  tor.proc = null;
+  tor.proxy = null;
+  tor.state = "off";
+  tor.progress = 0;
 }
 
 async function stopTor() {
   tor.active = false;
   const proc = tor.proc;
-  tor.proc = null;
-  tor.state = "off";
-  tor.progress = 0;
+  resetTor();
   if (proc) await proc.kill(2000).catch(() => {});
 }
 
@@ -1615,7 +1680,10 @@ this.pouleyPrivate = class extends ExtensionAPI {
         },
 
         async openTorWindow() {
-          await startTor();
+          // Sans ExtensionError, la page ne recevrait que « An unexpected error occurred ».
+          await startTor().catch((err) => {
+            throw new ExtensionUtils.ExtensionError(String(err && err.message || err));
+          });
           tor.active = true;
           const opener = Services.wm.getMostRecentWindow(BROWSER_WINDOW);
           const win = opener.OpenBrowserWindow({ private: true });
