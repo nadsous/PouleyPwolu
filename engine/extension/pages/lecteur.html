@@ -10,31 +10,52 @@
 <body class="vide">
   <header id="bar" hidden>
     <h1 id="name"></h1>
+    <div class="mid">
+    <div class="nav" id="nav" role="group" aria-label="Pages" hidden>
+      <button id="prev" aria-label="Page précédente" title="Page précédente (←)">‹</button>
+      <label><input id="page" inputmode="numeric" autocomplete="off" aria-label="Page" /><span id="count"></span></label>
+      <button id="next" aria-label="Page suivante" title="Page suivante (→)">›</button>
+    </div>
     <div class="zoom" role="group" aria-label="Zoom">
       <button id="less" aria-label="Réduire" title="Réduire (Ctrl −)">−</button>
       <button id="level" aria-label="Revenir à 100 %" title="Revenir à 100 % (Ctrl 0)">100 %</button>
       <button id="more" aria-label="Agrandir" title="Agrandir (Ctrl +)">+</button>
     </div>
+    </div>
     <div class="acts">
+      <button id="toc" title="Sommaire" aria-expanded="false" aria-controls="outline" hidden>Sommaire</button>
+      <button id="search" title="Rechercher (Ctrl F)" aria-expanded="false" aria-controls="finder" hidden>Rechercher</button>
       <button id="open" title="Ouvrir un autre document">Ouvrir</button>
       <button id="print" title="Imprimer (Ctrl P)">Imprimer</button>
       <button id="save" title="Télécharger l’original (Ctrl S)">Télécharger</button>
     </div>
   </header>
+  <form id="finder" role="search" hidden>
+    <input id="find" type="text" placeholder="Rechercher dans le document" aria-label="Rechercher dans le document" spellcheck="false" autocomplete="off" />
+    <span id="found" role="status"></span>
+    <button type="button" id="find-prev" aria-label="Résultat précédent" title="Précédent (Maj Entrée)">‹</button>
+    <button type="submit" id="find-next" aria-label="Résultat suivant" title="Suivant (Entrée)">›</button>
+    <button type="button" id="find-close" aria-label="Fermer la recherche" title="Fermer (Échap)">×</button>
+  </form>
+  <nav id="outline" aria-label="Sommaire" hidden></nav>
   <p id="note" role="status" hidden></p>
   <main id="view" tabindex="-1" hidden></main>
   <div id="sheets" role="tablist" aria-label="Feuilles" hidden></div>
   <section id="empty">
     <div id="hen" aria-hidden="true"></div>
     <h2 id="title">Dépose un document ici</h2>
-    <p id="hint">Word, OpenDocument, RTF, tableur ou texte. Rien ne quitte ton ordinateur.</p>
+    <p id="hint">PDF, Word, OpenDocument, RTF, tableur ou texte. Rien ne quitte ton ordinateur.</p>
+    <form id="lock" hidden>
+      <input id="pass" type="password" aria-label="Mot de passe" placeholder="Mot de passe" autocomplete="off" />
+      <button class="btn primary">Ouvrir</button>
+    </form>
     <div class="acts">
       <button class="btn primary" id="choose">Choisir un fichier</button>
       <button class="btn" id="rescue" hidden>Télécharger</button>
     </div>
   </section>
   <div id="drop" aria-hidden="true"><b>Dépose le document</b></div>
-  <input type="file" id="file" accept=".docx,.docm,.dotx,.odt,.ott,.rtf,.xlsx,.xlsm,.ods,.csv,.tsv,.txt,.md,.markdown,.log" hidden />
+  <input type="file" id="file" accept=".pdf,.docx,.docm,.dotx,.odt,.ott,.rtf,.xlsx,.xlsm,.ods,.csv,.tsv,.txt,.md,.markdown,.log" hidden />
   <script src="../lib/sprites.js"></script>
   <script src="lecteur.js" type="module"></script>
   <script src="../lib/keys.js"></script>

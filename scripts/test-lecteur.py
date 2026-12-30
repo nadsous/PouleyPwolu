@@ -22,6 +22,11 @@ ACTOR = '''export class PouleyLecteurTestChild extends JSWindowActorChild {
     const list = [...doc.querySelectorAll(sel)];
     if (task === 'text') return list.filter((e) => e.getClientRects().length).map((e) => String(typeof e.value === 'string' && e.value || e.textContent).trim());
     if (task === 'style') return win.getComputedStyle(list[0])[value];
+    if (task === 'pixels') {
+      const copy = doc.createElement('canvas'); copy.width = 420; copy.height = 595;
+      const pen = copy.getContext('2d'); pen.drawImage(list[0], 0, 0, 420, 595);
+      return value.map(([x, y]) => [...pen.getImageData(x, y, 1, 1).data].slice(0, 3).join());
+    }
     if (task === 'focus') return doc.activeElement?.id;
     if (task === 'file') {
       const bytes = Uint8Array.from(win.atob(value.data), (c) => c.charCodeAt(0));

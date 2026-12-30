@@ -1,4 +1,4 @@
-"""Recrée les documents de test du lecteur (pip install python-docx openpyxl). Aucun contenu réel."""
+"""Recrée les documents de test du lecteur (pip install python-docx openpyxl reportlab pypdf pymupdf). Aucun contenu réel."""
 import io
 import struct
 import zipfile
@@ -123,6 +123,61 @@ def ods():
     opendocument('ponte.ods', 'spreadsheet', '', body)
 
 
+def pdf():
+    from pypdf import PdfReader, PdfWriter
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen.canvas import Canvas
+    import pymupdf
+    pdfmetrics.registerFont(TTFont('Onest', HERE.parents[2] / 'engine/extension/sidebar/Onest-Regular.ttf'))
+    c = Canvas(str(HERE / 'guide.pdf'), pagesize=(420, 595), invariant=1)
+    c.setTitle('Guide du poulailler')
+    for i, (title, line) in enumerate([('Bien démarrer', 'Le maïs doré près de la clôture.'), ('Les œufs', 'Compter les œufs chaque matin.'), ('Le renard', 'Fermer la porte à la nuit tombée.')]):
+        c.bookmarkPage(f'p{i}')
+        c.addOutlineEntry(title, f'p{i}', level=1 if i == 1 else 0)
+        c.setFont('Onest', 24)
+        c.drawString(40, 520, title)
+        c.setFont('Helvetica', 12)
+        c.drawString(40, 490, line)
+        c.setFont('Times-Italic', 12)
+        c.drawString(40, 470, 'En italique, avec une police du système.')
+        if i == 0:
+            c.setFillColorRGB(.08, .4, .85)
+            c.rect(40, 380, 120, 60, fill=1, stroke=0)
+            c.setFillColorCMYK(0, .12, 1, 0)
+            c.circle(230, 410, 30, fill=1, stroke=1)
+            c.linearGradient(280, 380, 380, 380, ('#ef3e36', '#ffe100'), extend=False)
+            c.setFillColorRGB(0, 0, 0)
+            c.setFont('Onest', 12)
+            c.drawString(40, 340, 'Vers le site')
+            c.linkURL('https://example.com/guide', (40, 335, 120, 352))
+            c.drawString(160, 340, 'Vers le renard')
+            c.linkRect('', 'p2', (160, 335, 260, 352))
+            c.drawImage(ImageReader(png(40, 20, (239, 62, 54))), 40, 240, 120, 60)
+            c.saveState()
+            c.translate(300, 250)
+            c.rotate(30)
+            c.drawString(0, 0, 'De travers')
+            c.restoreState()
+        c.showPage()
+    c.save()
+    for name, algorithm in [('rc4', 'RC4-128'), ('aes128', 'AES-128'), ('aes256', 'AES-256')]:
+        w = PdfWriter(clone_from=PdfReader(HERE / 'guide.pdf'))
+        w.encrypt('poule' if name != 'rc4' else '', 'coq', algorithm=algorithm)
+        w.write(HERE / f'guide-{name}.pdf')
+    # Police CFF intégrée (Nimbus Sans, fournie par MuPDF).
+    doc = pymupdf.open()
+    page = doc.new_page(width=200, height=80)
+    writer = pymupdf.TextWriter(page.rect)
+    writer.append((10, 45), 'Poule été', font=pymupdf.Font('helv'), fontsize=24)
+    writer.write_text(page)
+    doc.subset_fonts()
+    doc.save(HERE / 'cff.pdf', garbage=3, deflate=True)
+    # Table xref en flux et objets rangés dans des flux.
+    pymupdf.open(HERE / 'guide.pdf').save(HERE / 'guide-flux.pdf', use_objstms=1, garbage=3, deflate=True)
+
+
 def text():
     (HERE / 'lettre.rtf').write_bytes(rb"""{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0 Calibri;}}{\colortbl;\red192\green32\blue32;}{\*\generator Secret;}
 {\pard\outlinelevel0\b\fs36 L'\'e9t\'e9 au poulailler\par}
@@ -141,3 +196,4 @@ if __name__ == '__main__':
     odt()
     ods()
     text()
+    pdf()
