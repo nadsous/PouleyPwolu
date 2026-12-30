@@ -9,6 +9,7 @@ import './core/system.js';
 import './core/tools.js';
 import './core/features.js';
 import './core/dev.js';
+import './core/lecteur.js';
 import './core/shortcuts.js';
 import './core/repo.js';
 

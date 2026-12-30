@@ -3,10 +3,12 @@
 import { openDocument, MAX_FILE } from '../lecteur/ouvrir.js';
 import { build, el } from '../lecteur/vue.js';
 import { PdfView } from './lecteur-pdf.js';
+import { fileName } from '../lib/documents.js';
 
 const $ = (id) => document.getElementById(id);
 const LEVELS = [50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
 let file = null;
+let from = ''; // adresse d'origine, pour un document du web
 let zoom = 100;
 let urls = [];
 let pdf = null;
@@ -28,8 +30,9 @@ function message(title, hint, rescue, lock) {
   document.body.classList.add('vide');
 }
 
-async function show(next, password) {
+async function show(next, password, origin = '') {
   if (!next) return;
+  from = origin;
   const mine = ++turn;
   file = next;
   closePdf();
@@ -53,6 +56,8 @@ async function show(next, password) {
     document.body.classList.toggle('grid', !!doc.sheets);
     old.forEach((u) => URL.revokeObjectURL(u));
     $('name').textContent = $('name').title = file.name;
+    $('from').textContent = from ? new URL(from).host : '';
+    $('from').title = from;
     if (!doc.sheets && !doc.pdf) note(doc.note);
     $('empty').hidden = true;
     $('view').hidden = $('bar').hidden = false;
@@ -128,7 +133,7 @@ $('next').onclick = () => pdf.go(pdf.current + 1);
 $('page').onfocus = () => $('page').select();
 $('page').onblur = () => { if (pdf) $('page').value = pdf.current + 1; };
 $('page').onkeydown = (e) => { if (e.key !== 'Enter') return; const n = parseInt($('page').value, 10); $('view').focus({ preventScroll: true }); if (n > 0) pdf.go(n - 1); };
-$('lock').onsubmit = (e) => { e.preventDefault(); show(file, $('pass').value); };
+$('lock').onsubmit = (e) => { e.preventDefault(); show(file, $('pass').value, from); };
 addEventListener('keydown', (e) => {
   if (!pdf || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.target.matches('input')) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); $('prev').click(); } else if (e.key === 'ArrowRight') { e.preventDefault(); $('next').click(); }
@@ -172,7 +177,8 @@ function setZoom(value) {
 const step = (up) => setZoom((up ? LEVELS.find((l) => l > zoom) : LEVELS.findLast((l) => l < zoom)) ?? zoom);
 
 function save() {
-  if (!file) return;
+  // Document du web qui n'a pas pu être lu : Firefox le télécharge lui-même.
+  if (!file) { if (from) chrome.downloads.download({ url: from }).catch((e) => message('Téléchargement impossible', e.message, true)); return; }
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
@@ -196,6 +202,13 @@ $('print').onclick = async () => {
 $('save').onclick = $('rescue').onclick = save;
 $('open').onclick = $('choose').onclick = () => $('file').click();
 $('file').onchange = () => { show($('file').files[0]); $('file').value = ''; };
+// Lien interne d'un document : l'adresse de la page (#url=…) ne doit pas changer.
+$('view').addEventListener('click', (e) => {
+  const link = e.target.closest?.('.paper a[href^="#"]');
+  if (!link) return;
+  e.preventDefault();
+  document.getElementById(link.getAttribute('href').slice(1))?.scrollIntoView({ block: 'center' });
+});
 let wheel = 0;
 addEventListener('wheel', (e) => {
   if (!e.ctrlKey || $('bar').hidden) return;
@@ -210,4 +223,48 @@ const hasFile = (e) => e.dataTransfer?.types.includes('Files');
 addEventListener('dragover', (e) => { if (hasFile(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; document.body.classList.add('drop'); } });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
 addEventListener('drop', (e) => { document.body.classList.remove('drop'); if (hasFile(e)) { e.preventDefault(); show(e.dataTransfer.files[0]); } });
-if (location.hash === '#choisir') $('choose').focus();
+
+// Document du web (#url=…) ou téléchargé (#fichier=numéro).
+async function web(url) {
+  const mine = ++turn;
+  from = url; file = null;
+  const host = new URL(url).host;
+  document.title = fileName(url);
+  const slow = setTimeout(() => { if (mine === turn) message('Ouverture…', host, false); }, 250);
+  try {
+    const r = await fetch(url, { credentials: 'include' });
+    if (!r.ok) throw new Error(`Le site a répondu par une erreur (${r.status}).`);
+    const type = r.headers.get('content-type') || '';
+    if (/^text\/html/i.test(type)) throw new Error('Le site a envoyé une page à la place du document.');
+    const total = Number(r.headers.get('content-length')) || 0;
+    if (total > MAX_FILE) throw new Error('Ce fichier dépasse 200 Mo.');
+    const parts = []; let size = 0; let shown = 0;
+    for (const reader = r.body.getReader(); ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (mine !== turn) { reader.cancel(); return; }
+      size += value.length; parts.push(value);
+      if (size > MAX_FILE) { reader.cancel(); throw new Error('Ce fichier dépasse 200 Mo.'); }
+      if (performance.now() - shown > 200) { shown = performance.now(); if ($('title').textContent === 'Ouverture…') $('hint').textContent = `${host} · ${(size / 1e6).toFixed(1)} Mo${total > size ? ' sur ' + (total / 1e6).toFixed(1) : ''}`; }
+    }
+    if (mine === turn) await show(new File(parts, fileName(r.url, r.headers.get('content-disposition') || '', type), { type: type.split(';')[0] }), undefined, url);
+  } catch (e) {
+    if (mine === turn) message(e.constructor === Error ? e.message : 'Le document n’a pas pu être récupéré.', host, true);
+  } finally { clearTimeout(slow); }
+}
+async function downloaded(id) {
+  try {
+    const [d] = await chrome.downloads.search({ id });
+    if (!d) throw new Error('Ce téléchargement n’est plus dans la liste.');
+    await show(new File([await browser.pouleyPrivate.readDownload(d.filename)], d.filename.split(/[\\/]/).pop()));
+  } catch (e) { message(e.message, 'Ouvre-le depuis son dossier, ou choisis-le ici.', false); }
+}
+function start() {
+  const to = new URLSearchParams(location.hash.slice(1));
+  if (/^https?:/.test(to.get('url') || '')) web(to.get('url'));
+  else if (/^\d+$/.test(to.get('fichier') || '')) downloaded(Number(to.get('fichier')));
+  else if (location.hash === '#choisir') $('choose').focus();
+}
+start();
+// D'un document à l'autre dans le même onglet, seule la fin de l'adresse change.
+addEventListener('hashchange', () => { if (/^#(url|fichier)=/.test(location.hash)) start(); });

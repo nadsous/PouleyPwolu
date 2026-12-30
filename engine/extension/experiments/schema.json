@@ -38,6 +38,7 @@
       { "name": "shareProject", "type": "function", "async": true, "parameters": [
         { "name": "client", "type": "string" }, { "name": "text", "type": "string" }
       ] },
+      { "name": "readDownload", "type": "function", "async": true, "parameters": [{ "name": "path", "type": "string" }] },
       { "name": "getAccessLog", "type": "function", "async": true, "parameters": [] },
       { "name": "canRest", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }] },
       { "name": "spotifySession", "type": "function", "async": true, "parameters": [{ "name": "action", "type": "string" }] },

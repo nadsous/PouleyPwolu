@@ -6,6 +6,7 @@ import { openDocument, decodeText } from '../engine/extension/lecteur/ouvrir.js'
 import { openZip } from '../engine/extension/lecteur/zip.js';
 import { parseXml } from '../engine/extension/lecteur/xml.js';
 import { formatKind, serialDate } from '../engine/extension/lecteur/office/sheet.js';
+import { opensInReader, fileName, readable } from '../engine/extension/lib/documents.js';
 import { plain, safeLink, build } from '../engine/extension/lecteur/vue.js';
 
 const fixture = async (name) => new Uint8Array(await readFile(new URL('fixtures/lecteur/' + name, import.meta.url)));
@@ -361,4 +362,23 @@ test('PDF : contours TrueType, et police abîmée sans blocage', async () => {
   const o = font.outline(cmap.get('é'.charCodeAt(0))); assert.ok(o.length > 40 && o.every(Number.isFinite)); assert.equal(o[0], 0); assert.equal(o.at(-1), 4);
   let seed = 7; const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff);
   for (let i = 0; i < 30; i++) { const bad = bytes.slice(); for (let k = 0; k < 200; k++) bad[random() % bad.length] = random() & 255; try { const f = new TrueType(bad); for (let g = 0; g < 50; g++) f.outline(g); } catch {} }
+});
+
+test('Ouverture automatique : bons types, jamais une page, un cadre ou un envoi', () => {
+  const ask = (url, type, more = {}, disposition) => opensInReader({ url, method: 'GET', type: 'main_frame', statusCode: 200, responseHeaders: [{ name: 'Content-Type', value: type }, ...(disposition ? [{ name: 'content-disposition', value: disposition }] : [])], ...more });
+  const word = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  for (const args of [['https://a.fr/x', 'application/pdf'], ['https://a.fr/x', 'Application/PDF; charset=binary'], ['https://a.fr/x', word], ['https://a.fr/f.docx?v=1', 'application/octet-stream'], ['https://a.fr/f.csv', 'text/plain'],
+    ['https://a.fr/x', 'text/csv'], ['https://a.fr/get', 'application/octet-stream', {}, 'attachment; filename="facture.pdf"'], ['https://a.fr/x', 'application/pdf', {}, 'attachment'], ['https://a.fr/f.ods', '']]) assert.equal(ask(...args), true, args.join(' '));
+  for (const args of [['https://a.fr/f.pdf', 'text/html'], ['https://a.fr/f.zip', 'application/zip'], ['https://a.fr/f.txt', 'text/plain'], ['https://a.fr/x', 'application/octet-stream'], ['https://a.fr/f.png', 'image/png'],
+    ['https://a.fr/f.pdf', 'application/pdf', { method: 'POST' }], ['https://a.fr/f.pdf', 'application/pdf', { type: 'sub_frame' }], ['https://a.fr/f.pdf', 'application/pdf', { statusCode: 404 }], ['https://a.fr/f.pdf', 'application/pdf', { statusCode: 302 }], ['ftp://a.fr/f.pdf', 'application/pdf']]) assert.equal(ask(...args), false, JSON.stringify(args));
+});
+
+test('Nom du document : serveur, adresse, et rien de dangereux', () => {
+  assert.equal(fileName('https://a.fr/x/rapport%20final.pdf?a=1'), 'rapport final.pdf');
+  assert.equal(fileName('https://a.fr/x', "attachment; filename=\"a.pdf\"; filename*=UTF-8''%C3%A9t%C3%A9.pdf"), 'été.pdf');
+  assert.equal(fileName('https://a.fr/get', 'inline', 'application/pdf'), 'get.pdf');
+  assert.equal(fileName('https://a.fr/', '', 'text/csv; charset=utf-8'), 'document.csv');
+  assert.equal(fileName('https://a.fr/x', 'attachment; filename="..\\\\..\\\\C:/a\u202efdp.pdf"'), 'afdp.pdf');
+  assert.equal(fileName('https://a.fr/%E0%A4%A'), '%E0%A4%A');
+  assert.ok(readable('a.PDF') && readable('a.md') && !readable('a.exe') && !readable('pdf'));
 });
