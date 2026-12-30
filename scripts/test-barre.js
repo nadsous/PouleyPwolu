@@ -54,6 +54,10 @@ win.setTimeout(async () => {
     await until('Champ du nouvel onglet', () => tabs.selectedBrowser.contentTitle === 'NewTabFocus');
     tabs.selectedTab = tabs.addTab(addon.baseURI.resolve('pages/projets.html'), { triggeringPrincipal: addon.principal });
     await until('Fiche et routine', () => tabs.selectedBrowser.contentTitle === 'ProjectOK');
+    const bmp = await win.browsingContext.currentWindowGlobal.drawSnapshot(null, 1, 'rgb(17,17,19)');
+    const canvas = new win.OffscreenCanvas(bmp.width, bmp.height);
+    canvas.getContext('2d').drawImage(bmp, 0, 0);
+    await IOUtils.write(PathUtils.join(PathUtils.profileDir, 'captures', 'projets.png'), new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer()));
     tabs.selectedTab = tabs.addTab(addon.baseURI.resolve('sidebar/index.html?page=settings'), { triggeringPrincipal: addon.principal });
     await until('Recherche et modes des paramètres', () => tabs.selectedBrowser.contentTitle === 'SettingsOK');
     key('h');

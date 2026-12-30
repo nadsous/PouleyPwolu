@@ -23,6 +23,9 @@
       <details>
         <summary>Connecter un agent</summary>
         <p>Avec Node.js 22.4 ou plus récent et le client installé, copie la commande dans PowerShell. Redémarre ensuite le client.</p>
+        <label for="dev-site">Ton site en développement <small>facultatif</small></label>
+        <input id="dev-site" inputmode="url" autocomplete="off" spellcheck="false" placeholder="localhost:3000" aria-describedby="dev-hint">
+        <p id="dev-hint">L’agent pourra y lire la console et les requêtes, et faire des captures. Ailleurs, il garde seulement la lecture.</p>
         <button class="btn sm" id="codex">Copier pour Codex</button>
         <button class="btn sm" id="claude">Copier pour Claude Code</button>
         <p>Le navigateur de l’agent est séparé du tien. Les commandes activent la lecture seule.</p>

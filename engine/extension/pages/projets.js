@@ -165,11 +165,29 @@ async function copy(text) {
   catch { status('Accès au presse-papiers refusé.'); }
 }
 $('copy').onclick = () => copy(sheet());
+// « localhost:3000/page » → http://localhost:3000 ; '' si le champ est vide, null s'il est faux.
+function devOrigin() {
+  const text = $('dev-site').value.trim();
+  if (!text) return '';
+  const local = /^(localhost|[\w-]+\.localhost|127\.|\[::1\])/i.test(text);
+  const url = URL.parse(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : (local ? 'http://' : 'https://') + text);
+  return url && /^https?:$/.test(url.protocol) && !url.username && !url.password && !/['"\s]/.test(url.origin) ? url.origin : null;
+}
+const devHint = $('dev-hint').textContent;
+function showDevError(on) {
+  $('dev-site').setAttribute('aria-invalid', String(on));
+  $('dev-hint').classList.toggle('error', on);
+  $('dev-hint').textContent = on ? 'Adresse non reconnue. Essaie localhost:3000 ou https://preprod.exemple.fr.' : devHint;
+}
+$('dev-site').oninput = () => showDevError(false);
 for (const client of ['codex', 'claude']) {
   $(client).onclick = async () => {
+    const site = devOrigin();
+    showDevError(site === null);
+    if (site === null) return $('dev-site').focus();
     const start = client === 'codex' ? 'codex mcp add' : 'claude mcp add --scope user --transport stdio';
     const path = (await api.mcpPath()).replaceAll("'", "''");
-    await copy(start + " pouleypwolu -- node '" + path + "' --client " + client);
+    await copy(start + " pouleypwolu -- node '" + path + "' --client " + client + (site ? ' --dev ' + site : ''));
   };
 }
 $('detect').onclick = async () => {
