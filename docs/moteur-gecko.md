@@ -76,6 +76,20 @@ Glisse un onglet dans les favoris, que la barre soit à gauche, à droite ou en 
 
 Le Nid s’ouvre sous son favori, avec l’icône du site et le nombre de messages non lus. Gmail affiche une pastille par expéditeur et un point bleu sur les messages non lus. Les discussions marquent la conversation **En cours**. Spotify et YouTube affichent la pochette et un égaliseur pendant la lecture. Les Nids lisent le favori lui-même. S’il est en veille, ouvrir le Nid de Gmail ou d’une discussion le recharge en arrière-plan, ce qui contacte le site. Un lecteur de musique en veille n’est réveillé que par le bouton **Réveiller**. Rien n’est réveillé sans ton clic. Les Nids fonctionnent sans envoyer les aperçus à une IA ni les ajouter à l’historique. Le connecteur MCP ne peut pas les consulter. Les aperçus de messagerie et de discussions sont lus à la demande dans la page déjà chargée et disparaissent à la fermeture du Nid. Seule la dernière liste de Gmail reste en mémoire dans sa propre page, jusqu’à son rechargement ou sa mise en veille. Leur disponibilité dépend de la structure du site et de la session ouverte. Un clic pour ouvrir un contenu ou lancer la lecture peut contacter le site concerné. Pour tester la bulle et le réveil avec un faux Gmail local : `python -B scripts/test-nids.py`. Désactive **Nids des favoris** dans **Barre des onglets** pour retirer les flèches. L’aperçu au survol est un réglage distinct.
 
+## Mémoire
+
+Mémoire privée de tous les processus du navigateur, avec les 20 pages de `bench/sites.txt`, un profil vierge et 90 secondes d’attente. Médiane de trois essais, le 30 décembre 2026.
+
+| Navigateur | Version | Médiane | Min – max | Processus |
+| --- | --- | --- | --- | --- |
+| Edge | 159.0.4402.78 | 2 059 Mo | 1 919 – 2 081 | 36 |
+| Firefox | 162.0.2 | 3 398 Mo | 3 358 – 3 442 | 40 |
+| PouleyPwolu | 0.3.6 (Gecko 162.0.2) | 3 519 Mo | 3 230 – 3 544 | 37 |
+
+PouleyPwolu est au niveau de Firefox : 4 % de plus en médiane, avec des plages qui se recouvrent. Edge utilise environ 40 % de moins que les deux navigateurs Gecko. PouleyPwolu ouvre en plus son onglet d’accueil sur un profil vierge.
+
+Machine : Windows 11 Pro (10.0.26300), 31 Go de RAM. Elle n’était pas entièrement au repos : un autre PouleyPwolu y était ouvert, non compté. Chrome et Brave, absents de la machine, n’ont pas été mesurés. Pour refaire la série : `powershell -File bench\ram.ps1 -Browser pouley,edge,firefox -Runs 3`.
+
 ## Plusieurs fenêtres
 
 Depuis la 0.3.5, l’état n’est sérialisé qu’une fois pour toutes les barres. Il n’est pas renvoyé s’il n’a pas changé. Une barre ne se redessine qu’une fois par image, et pas du tout tant que sa fenêtre est recouverte ou réduite. Elle se met à jour dès que la fenêtre réapparaît. Firefox ne réveille plus l’extension pour les changements d’onglet qu’elle n’utilise pas. Les écritures de l’état sont regroupées : au plus une toutes les 3 secondes pendant un chargement. La session de Firefox est enregistrée toutes les 30 secondes au lieu de 15.
@@ -224,7 +238,8 @@ Changer `firefox`, `url` et `sha256` dans `engine/source.lock.json` (empreintes 
    - raccourci (Ctrl+Maj+N) et bouton dans la barre ;
    - avertissement clair : moins anonyme que le Tor Browser ;
    - `tor.exe` mis à jour automatiquement à chaque version de PouleyPwolu.
-6. **Mémoire** : mesurer avec `bench\ram.ps1` contre Chrome, Edge, Brave et Firefox.
+6. **Mémoire** : mesurée avec `bench\ram.ps1` contre Edge et Firefox (voir « Mémoire »). Reste à
+   mesurer Chrome et Brave, et à réduire l'écart avec Edge.
 7. **macOS et Linux.**
 
 ## Licences
