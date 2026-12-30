@@ -10,13 +10,19 @@ The MCP session uses a **separate profile** from your everyday browsing: your ma
 
 - Install PouleyPwolu (Gecko 0.3.2 or later) and note the folder that contains `pouleypwolu.exe`. The `pouleypwolu-mcp.mjs` script sits next to it; a standard installation places it at `%LOCALAPPDATA%\PouleyPwolu\Navigateur\pouleypwolu-mcp.mjs`.
 - Install Node.js 22.4 or later and make sure `node` is on your `PATH` (`node --version`).
-- In PouleyPwolu, the **Connecter un agent** button (new tab, top right) shows the exact commands for your installation: prefer those over the examples below if the paths differ.
-- Check that the script runs on its own: `node "C:\path\to\pouleypwolu-mcp.mjs" --help` should print the usage text. The help output is currently in French; the option names are the same.
+- In PouleyPwolu, open **Nouvel onglet → Projets IA** (new tab, then AI projects) and expand **Connecter un agent** (connect an agent). It shows the exact commands for your installation: prefer those over the examples below if the paths differ.
+- Check that the script runs on its own. This prints a ready-to-paste `mcpServers` configuration and does not open the browser:
 
-By default the session runs in the background, with no window shown, and clicking and typing are not available. Two options, added after the script path, change that:
+  ```powershell
+  $script = Join-Path $env:LOCALAPPDATA "PouleyPwolu\Navigateur\pouleypwolu-mcp.mjs"
+  node $script --config
+  ```
+
+By default the session runs in the background, with no window shown, and clicking and typing are not available. These options, added after the script path, change that:
 
 - `--visible` shows the browser window, with pause and stop controls. Reading stays available.
-- `--interact` shows the window and adds clicking and typing (`browser_click`, `browser_fill`). Each click or entry must be authorized in the browser banner, within 30 seconds; without an answer, or if you refuse, the assistant receives an error and makes no further attempt.
+- `--interact` shows the window and adds clicking and typing (`browser_click`, `browser_fill`). Each click or entry must be authorized in the browser banner, within 30 seconds; without an answer, or if you refuse, the assistant receives an error. An authorization covers one attempt only.
+- `--profile name` shows the window and keeps the profile between sessions. Without it, the profile is temporary and is deleted when the session closes normally.
 
 ## Codex
 
@@ -94,21 +100,28 @@ Run the command for each client you registered it with. Removing the connector d
 
 ## Available tools
 
-- `browser_navigate`: open a URL in the MCP session's tab.
-- `browser_read`: read the current page as text.
-- `browser_screenshot`: capture the current page.
-- `browser_click`: click an element (requires `--interact`).
-- `browser_fill`: type into a form field (requires `--interact`).
-- `browser_project`: read the brief shared for this client (see [Sharing a brief](#sharing-a-brief)).
+| Tool | What it does |
+|---|---|
+| `browser_navigate` | Opens an HTTP(S) URL and tries to read the page. |
+| `browser_read` | Reads up to 12,000 characters of page text. |
+| `browser_links` | Lists up to 60 links from the page. |
+| `browser_find` | Searches the page text and returns up to five excerpts. |
+| `browser_snapshot` | Lists up to 100 controls and their references, without field values. |
+| `browser_click`, `browser_fill` | Clicks or types, using a reference from the last snapshot. Requires `--interact` and your approval. |
+| `browser_tabs`, `browser_select` | Lists the session's web tabs, or switches to one. |
+| `browser_new_tab`, `browser_close_tab` | Opens a tab. Closing a single tab only works in the temporary, windowless mode. |
+| `browser_back`, `browser_forward` | Moves through the tab's history. |
+| `browser_project` | Reads the brief shared for this client. Requires `--client` (see [Sharing a brief](#sharing-a-brief)). |
+| `browser_close` | Closes the session. The next navigation starts a new one. |
 
 Not every tool has been exercised with every client; if one behaves unexpectedly, say which client and version you used when reporting it.
 
 ## Troubleshooting
 
-- **The server does not start:** check `node --version` (22.4+) and that the script path exists. Run the script with `--help` in a terminal to see the error directly.
+- **The server does not start:** check `node --version` (22.4+) and that the script path exists. Run the script with `--config` in a terminal to see the error directly.
 - **The client does not see the tools:** start a new session after registering the server, and check the name is `pouleypwolu` in the client's MCP list.
 - **No window appears, or clicking and typing are unavailable:** that is the default. Add `--visible` to show the window, or `--interact` to also allow clicking and typing, then restart the client session.
-- **A page asks you to sign in:** the MCP profile is separate, so sign-ins from your everyday browsing are not reused. Sign in inside the MCP session only if you accept that the assistant can read what that account shows.
+- **A page asks you to sign in:** the MCP profile is separate, so sign-ins from your everyday browsing are not reused. Use a named profile (`--profile name`), choose **Mettre en pause** (pause) in the browser and wait for the pause banner, then sign in yourself. Leave the sensitive page before resuming. Never paste a password, one-time code or token into the conversation, and only sign in to accounts whose content the assistant may read.
 - **The brief is not readable:** check that you shared it for the right client and that the one-hour share has not expired or been revoked.
 
 ## Privacy
