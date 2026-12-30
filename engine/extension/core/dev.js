@@ -1,7 +1,9 @@
 // Outils pour les développeurs : réglages en JSON (pouley.json), code source, rapport de
 // la page en JSON, JavaScript du site, cache et données du site.
-import { store, commands, runtime, current, sendUi, openTab } from './main.js';
+import { store, commands, runtime, current, findTab, activateTab, sendUi, openTab } from './main.js';
 import { DEFAULT_STATE } from './state.js';
+
+const P = chrome.pouleyPrivate;
 
 const chromeIdOf = (recId) => { const rt = runtime.get(recId); return rt && rt.chromeId != null ? rt.chromeId : null; };
 
@@ -37,8 +39,22 @@ function validate(next) {
   return { errors, patch };
 }
 
-async function pageOf() {
+// Les réglages s'ouvrent dans un onglet : leurs boutons visent le dernier site affiché.
+function targetId() {
   const recId = current();
+  const isSettings = (id) => (findTab(id)?.rec.url || '').startsWith('pouley://reglages');
+  if (!isSettings(recId)) return recId;
+  let last = null;
+  for (const [id, rt] of runtime) {
+    const rec = findTab(id)?.rec;
+    if (!rec || rt.chromeId == null || rt.asleep || !/^https?:/.test(rec.url)) continue;
+    if (!last || (rec.lastActive || 0) > (last.lastActive || 0)) last = rec;
+  }
+  return last ? last.id : recId;
+}
+
+async function pageOf() {
+  const recId = targetId();
   const chromeId = chromeIdOf(recId);
   const tab = chromeId != null ? await chrome.tabs.get(chromeId).catch(() => null) : null;
   if (!tab || !/^https?:/.test(tab.url || '')) {
@@ -48,7 +64,18 @@ async function pageOf() {
   return { recId, tab, origin: new URL(tab.url).origin };
 }
 
-const SITE_DATA = { cache: true, cacheStorage: true, cookies: true, fileSystems: true, indexedDB: true, localStorage: true, serviceWorkers: true, webSQL: true };
+const failed = (title, err) => {
+  console.error('[' + title + ']', err);
+  sendUi('toast', { title, text: 'L’effacement a échoué ou n’est pas complet. Réessaie, ou redémarre PouleyPwolu.' });
+};
+
+// Ce que l'effacement touche au-delà de l'adresse affichée.
+function sharedCookies({ hostname }) {
+  if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.startsWith('[') || /^[\d.]+$/.test(hostname)) {
+    return `Les cookies de ${hostname} sont communs à tous ses ports : tes autres serveurs locaux perdront aussi les leurs.`;
+  }
+  return 'Les cookies partagés avec le reste du domaine seront aussi effacés : tu devras sans doute te reconnecter.';
+}
 
 Object.assign(commands, {
   'settings.replace': async (next) => {
@@ -82,14 +109,31 @@ Object.assign(commands, {
   'dev.hardReload': async () => {
     const p = await pageOf();
     if (!p) return;
-    await chrome.browsingData.removeCache({ origins: [p.origin] }).catch(() => {});
+    let error = null;
+    await P.clearSiteCache(p.tab.id, p.origin).catch((err) => { error = err; });
     await chrome.tabs.reload(p.tab.id, { bypassCache: true });
+    if (error) failed('Vider le cache', error);
+    else if (p.recId !== current()) sendUi('toast', { text: 'Cache de ' + new URL(p.origin).host + ' vidé, page rechargée.' });
   },
   'dev.clearSite': async () => {
     const p = await pageOf();
     if (!p) return;
-    await chrome.browsingData.remove({ origins: [p.origin] }, SITE_DATA);
+    const site = new URL(p.origin);
+    const ok = await P.confirm(p.tab.windowId, 'Effacer les données de ' + site.host + ' ?',
+      'Cookies, stockage local, bases IndexedDB, caches et service workers de ' + p.origin + ' seront supprimés.\n\n' + sharedCookies(site), 'Effacer');
+    if (!ok) return;
+    try { await P.clearSiteData(p.tab.id, p.origin); } catch (err) { return failed('Données du site', err); }
     await chrome.tabs.reload(p.tab.id, { bypassCache: true });
-    sendUi('toast', { text: 'Cookies, stockage et cache de ' + new URL(p.origin).hostname + ' effacés.' });
+    sendUi('toast', { text: 'Cookies, stockage et cache de ' + site.host + ' effacés.' });
+  },
+  'tab.devtools': async () => {
+    const recId = targetId();
+    const chromeId = chromeIdOf(recId);
+    if (chromeId == null) return;
+    if (recId !== current()) await activateTab(recId);
+    try { await P.openDevtools(chromeId); } catch (err) {
+      console.error('[outils de développement]', err);
+      sendUi('toast', { text: 'Les outils de développement ne se sont pas ouverts. Essaie F12.' });
+    }
   },
 });

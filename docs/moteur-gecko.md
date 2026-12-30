@@ -166,6 +166,16 @@ Le test vérifie les onglets Historique et Téléchargements, les marque-pages,
 le survol de la barre masquée et les changements de position. Il laisse les
 profils existants et le navigateur en cours intacts.
 
+### Tester les outils développeurs
+
+`python -B scripts/test-dev.py` ouvre deux serveurs locaux dans un profil jetable. Le test
+vérifie que « Vider le cache » et « Effacer les données du site » ne touchent que le site
+visé, qu’un échec est annoncé et que les outils de développement s’ouvrent. Lance les
+recettes Gecko l’une après l’autre.
+
+L’effacement porte sur l’adresse exacte, port compris. Les cookies ignorent le port : ceux de
+`localhost` sont communs à tous les serveurs locaux, et la confirmation le rappelle.
+
 ## Compiler gratuitement sur GitHub
 
 Onglet **Actions** → **moteur-windows** → **Run workflow**, ou pousser un tag

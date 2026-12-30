@@ -168,6 +168,20 @@
         "async": true,
         "parameters": [{ "name": "on", "type": "boolean" }]
       },
+      { "name": "confirm", "type": "function", "async": true, "parameters": [
+        { "name": "windowId", "type": "integer" }, { "name": "title", "type": "string" },
+        { "name": "text", "type": "string" }, { "name": "okLabel", "type": "string" }
+      ] },
+      { "name": "clearSiteCache", "type": "function", "async": true, "parameters": [
+        { "name": "tabId", "type": "integer" }, { "name": "origin", "type": "string" }
+      ] },
+      { "name": "clearSiteData", "type": "function", "async": true, "parameters": [
+        { "name": "tabId", "type": "integer" }, { "name": "origin", "type": "string" }
+      ] },
+      { "name": "clearAllSiteData", "type": "function", "async": true, "parameters": [] },
+      { "name": "openDevtools", "type": "function", "async": true, "parameters": [
+        { "name": "tabId", "type": "integer" }
+      ] },
       {
         "name": "getJavascript",
         "type": "function",
