@@ -512,6 +512,8 @@ Object.assign(commands, {
   // Outils de développement, recherche dans la page : ceux de Chromium (F12, Ctrl+F).
   'tab.devtools': () => sendUi('toast', { text: 'Appuie sur F12 pour ouvrir les outils de développement.' }),
   'tab.find': () => null,
+  // Palette : elle se ferme en copiant, la barre confirme. Seul le nom de l'outil passe ici.
+  'tool.copied': (kind) => sendUi('toast', { text: `${String(kind).slice(0, 40)} : copié.` }),
   'tab.findStop': () => null,
   // Aperçu d'un favori au survol : la page dans une bulle à côté de la barre.
   'fav.peek': async ({ id, anchor } = {}) => {

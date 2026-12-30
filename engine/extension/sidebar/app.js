@@ -885,7 +885,39 @@
       else api.cmd('tab.new', { input: text });
     };
 
+    // Boîte à outils (lib/outils.js) : « =uuid », « =jwt … ». Calculé ici, jamais envoyé.
+    const Outils = window.PouleyOutils;
+    let asked = 0;
+    let shown = null; // saisie affichée : Entrée copie ce résultat-là, pas un nouvel UUID
+    async function buildTool() {
+      const id = ++asked;
+      const text = input.value;
+      const rows = await Outils.results(text);
+      if (id !== asked || !rows) return;
+      shown = text;
+      foot.querySelector('.tool-verb').textContent = rows[0].insert ? ' choisir' : ' copier';
+      items = rows.map((r) => ({
+        ...r, stay: !!(r.insert || r.error || r.info),
+        run: () => {
+          if (r.insert) { input.value = r.insert; sel = 0; input.focus(); buildTool(); }
+          else if (!r.error && !r.info) return navigator.clipboard.writeText(r.value).then(() => { api.cmd('tool.copied', r.kind); return true; }, () => false);
+        },
+      }));
+      sel = Math.min(sel, items.length - 1);
+      list.replaceChildren(...items.map((it, i) => h('div', {
+        class: 'pl-item pl-tool' + (it.stay ? ' pl-plain' : '') + (it.error ? ' pl-error' : '') + (i === sel ? ' sel' : ''),
+        onmousemove: () => { if (sel !== i) { sel = i; mark(); } },
+        onclick: () => run(i),
+      }, it.color ? h('i', { class: 'pl-color', style: { background: it.color } }) : icon('outils', 'ico'),
+        h('span', { class: 't' }, it.value, it.note ? h('small', null, it.note) : null),
+        h('span', { class: 'pl-kind' }, it.kind))));
+    }
+
     function build() {
+      const tool = !!Outils.parse(input.value);
+      foot.classList.toggle('tooling', tool);
+      if (tool) return buildTool();
+      asked++;
       const q = input.value.trim();
       const ql = q.toLowerCase();
       items = [];
@@ -961,6 +993,10 @@
     }
     function run(i) {
       const it = items[i];
+      if (it && it.stay) return it.run();
+      // Copier avant de fermer : la fermeture détruit la page de la palette.
+      if (it && it.value !== undefined) return void it.run().then((ok) => (ok ? closeOverlay() : list.children[i]?.querySelector('.pl-kind').replaceChildren('Copie impossible')));
+      if (Outils.parse(input.value)) return;
       closeOverlay();
       if (it) it.run();
       else if (input.value.trim()) go(input.value.trim());
@@ -972,23 +1008,29 @@
       else if (e.key === 'Enter') {
         e.preventDefault();
         const q = input.value.trim();
-        if (e.shiftKey && q) { closeOverlay(); api.cmd('ai.ask', q.replace(/^\?/, '')); }
+        // Aucune variante d'Entrée n'envoie un outil à une IA, un moteur ou un onglet.
+        if (Outils.parse(q)) Promise.resolve(shown === input.value || buildTool()).then(() => run(sel));
+        else if (e.shiftKey && q) { closeOverlay(); api.cmd('ai.ask', q.replace(/^\?/, '')); }
         else if (e.altKey && q) { closeOverlay(); api.cmd('tab.new', { input: q, background: true }); }
         else if (e.ctrlKey && q && engine2) { closeOverlay(); search2(q); }
         else run(sel);
       } else if (e.key === 'Escape') closeOverlay();
     });
+    const foot = h('div', { class: 'palette-foot' },
+      h('span', { class: 'for-tool' }, h('kbd', null, '↵'), h('span', { class: 'tool-verb' }, ' copier')),
+      h('span', { class: 'for-tool' }, 'Calculé sur ton ordinateur, rien n’est envoyé'),
+      h('span', null, h('kbd', null, '↵'), ' ouvrir'),
+      h('span', null, h('kbd', null, 'Maj ↵'), ` demander à ${ai.label}`),
+      h('span', null, h('kbd', null, 'Alt ↵'), ' en arrière-plan'),
+      engine2 ? h('span', null, h('kbd', null, 'Ctrl ↵'), ' ' + engine2.label) : null,
+      h('span', { title: Object.entries(KEYWORDS).map(([k, v]) => k + ' → ' + v.label).join('\n') }, h('kbd', null, 'gh'), h('kbd', null, 'npm'), h('kbd', null, 'yt'), ' mots-clés'),
+      h('span', null, h('kbd', null, '='), ' outils'),
+      h('span', { class: 'always' }, h('kbd', null, 'Échap'), ' fermer'));
     build();
     openOverlay('palette', () => h('div', { class: 'modal' },
       h('div', { class: 'palette-input' }, svg(ICONS.search), input, h('span', { class: 'mode' }, mode === 'edit' ? 'onglet actuel' : mode === 'split' ? 'côte à côte' : 'nouvel onglet')),
       list,
-      h('div', { class: 'palette-foot' },
-        h('span', null, h('kbd', null, '↵'), ' ouvrir'),
-        h('span', null, h('kbd', null, 'Maj ↵'), ` demander à ${ai.label}`),
-        h('span', null, h('kbd', null, 'Alt ↵'), ' en arrière-plan'),
-        engine2 ? h('span', null, h('kbd', null, 'Ctrl ↵'), ' ' + engine2.label) : null,
-        h('span', { title: Object.entries(KEYWORDS).map(([k, v]) => k + ' → ' + v.label).join('\n') }, h('kbd', null, 'gh'), h('kbd', null, 'npm'), h('kbd', null, 'yt'), ' mots-clés'),
-        h('span', null, h('kbd', null, 'Échap'), ' fermer'))));
+      foot));
     setTimeout(() => { input.focus(); input.select(); }, 30);
   }
 

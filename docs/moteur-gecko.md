@@ -15,6 +15,8 @@ Les panneaux de Firefox et des extensions s’ouvrent à côté des onglets Poul
 Ctrl+S masque la barre latérale sans fermer le panneau.
 
 Ctrl+T et le bouton + ouvrent la page de recherche. Sous la recherche, **Ajouter un lien** crée une tuile vers un site (douze au plus). Survole une tuile pour la modifier ou la retirer, glisse-la pour la déplacer. L’icône vient d’un onglet ou d’un favori du même site. Sinon, une initiale s’affiche : aucun service d’icônes n’est contacté. Ctrl+K conserve la palette.
+
+**Boîte à outils** : dans la palette (Ctrl+K) ou le nouvel onglet, `=` liste les outils : `=uuid`, `=date`, `=b64`, `=b64d`, `=url`, `=urld`, `=jwt`, `=sha256`, `=couleur`. Entrée copie le résultat. Tout est calculé par `lib/outils.js` ; une saisie d’outil, même fausse, n’est envoyée ni à un moteur ni à une IA. Tests : `node --test scripts/test-outils.mjs` et `python -B scripts/test-outils.py`.
 Ctrl+E ouvre ou ferme l’assistant sélectionné dans les réglages. Maj+Entrée pose
 une question à l’IA sélectionnée dans le nouvel onglet. Si un moteur IA est le
 moteur principal, Ctrl+Entrée utilise le moteur classique de secours.
