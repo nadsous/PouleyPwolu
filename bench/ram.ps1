@@ -1,15 +1,16 @@
 ﻿# Mesure la mémoire d'un navigateur avec les mêmes onglets pour tous.
-#   powershell -File bench\ram.ps1 -Browser chrome,edge,brave,comet,pouley [-Runs 3] [-Wait 90]
+#   powershell -File bench\ram.ps1 -Browser chrome,edge,brave,comet,firefox,pouley [-Runs 3] [-Wait 90]
 #   powershell -File bench\ram.ps1 -Path D:\autre\navigateur.exe
 # Chaque essai part d'un profil vierge, ouvre les pages de bench\sites.txt, attend que
 # tout soit chargé puis additionne la mémoire privée (ce que le Gestionnaire des tâches
 # appelle « mémoire ») de tous les processus du navigateur. Résultats dans bench\results.
+# Les fenêtres s'ouvrent à l'écran, sans le son : laisse la machine au repos pendant la série.
+# pouley et firefox : navigateur installé, ou -Path vers pouleypwolu.exe ou firefox.exe.
 param(
   [string[]]$Browser = @(),
   [string]$Path,
   [int]$Runs = 3,
-  [int]$Wait = 90,
-  [string]$Work = $(if ($env:POULEY_WORK) { $env:POULEY_WORK } else { 'C:\pw' })
+  [int]$Wait = 90
 )
 $ErrorActionPreference = 'Stop'
 
@@ -18,7 +19,8 @@ $known = [ordered]@{
   edge   = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
   brave  = "$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe"
   comet  = "$env:LOCALAPPDATA\Perplexity\Comet\Application\comet.exe"
-  pouley = "$Work\ucw\build\src\out\Default\chrome.exe"
+  firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+  pouley = "$env:LOCALAPPDATA\PouleyPwolu\Navigateur\pouleypwolu.exe"
 }
 $targets = [ordered]@{}
 # Lancé par « powershell -File », -Browser chrome,edge arrive en une seule chaîne.
@@ -45,9 +47,33 @@ function Get-Tree([int]$rootId, [string]$dataDir) {
   return ,$ids
 }
 
+# Moteur Gecko : xul.dll est à côté du programme.
+function Test-Gecko($exe) { Test-Path (Join-Path (Split-Path $exe) 'xul.dll') }
+
+# Mêmes conditions que les options Chromium : ni accueil, ni question sur le navigateur par
+# défaut, ni synchronisation, ni son.
+$geckoPrefs = @(
+  'user_pref("browser.aboutwelcome.enabled", false);'
+  'user_pref("browser.preonboarding.enabled", false);'
+  'user_pref("termsofuse.bypassNotification", true);'
+  'user_pref("browser.startup.homepage_override.mstone", "ignore");'
+  'user_pref("startup.homepage_welcome_url", "");'
+  'user_pref("browser.shell.checkDefaultBrowser", false);'
+  'user_pref("identity.fxaccounts.enabled", false);'
+  'user_pref("datareporting.policy.dataSubmissionEnabled", false);'
+  'user_pref("app.update.auto", false);'
+  'user_pref("media.volume_scale", "0.0");'
+)
+
 function Measure-Once($exe) {
   $dataDir = Join-Path $env:TEMP ("pouley-bench-" + [guid]::NewGuid().ToString('N'))
-  $flags = @("--user-data-dir=`"$dataDir`"", '--no-first-run', '--no-default-browser-check', '--disable-sync', '--new-window') + $sites
+  if (Test-Gecko $exe) {
+    New-Item -ItemType Directory $dataDir | Out-Null
+    [IO.File]::WriteAllLines((Join-Path $dataDir 'user.js'), $geckoPrefs)
+    $flags = @('-profile', "`"$dataDir`"", '-no-remote', '-new-instance') + $sites
+  } else {
+    $flags = @("--user-data-dir=`"$dataDir`"", '--no-first-run', '--no-default-browser-check', '--disable-sync', '--mute-audio', '--new-window') + $sites
+  }
   $main = Start-Process $exe -ArgumentList $flags -PassThru
   try {
     Start-Sleep -Seconds $Wait
@@ -68,6 +94,12 @@ function Measure-Once($exe) {
 $rows = foreach ($name in $targets.Keys) {
   $exe = $targets[$name]
   $version = (Get-Item $exe).VersionInfo.ProductVersion
+  if ((Split-Path $exe -Leaf) -eq 'pouleypwolu.exe') {
+    # Le numéro du programme est celui de Firefox : celui de PouleyPwolu est à part.
+    $own = Join-Path (Split-Path $exe) 'application.ini'
+    $id = (Select-String -Path $own -Pattern '^BuildID=(.+)$').Matches.Groups[1].Value
+    $version = "Gecko $version, compilation $id"
+  }
   $samples = for ($i = 1; $i -le $Runs; $i++) {
     Write-Host "$name $version : essai $i/$Runs ($($sites.Count) onglets, $Wait s)…"
     Measure-Once $exe
