@@ -708,6 +708,49 @@ function sizeNest(id, height) {
   b.browser.focus();
 }
 
+// Serveur de développement : cette machine seulement.
+const LOCAL_HOST = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|::1)$/i;
+
+// Le port déjà demandé répond-il ? Simple connexion TCP, refermée aussitôt. Un relais (Docker)
+// peut accepter puis raccrocher tant que le serveur n'est pas prêt : la connexion doit tenir.
+function portAnswers(win, host, port) {
+  return new Promise((resolve) => {
+    const sts = Cc["@mozilla.org/network/socket-transport-service;1"].getService(Ci.nsISocketTransportService);
+    const transport = sts.createTransport([], host, port, null, null);
+    const thread = Services.tm.mainThread;
+    let timer = win.setTimeout(() => end(false), 2000);
+    function end(up) {
+      win.clearTimeout(timer);
+      transport.setEventSink(null, null);
+      transport.close(Cr.NS_OK);
+      resolve(up);
+    }
+    transport.setEventSink({
+      onTransportStatus(_transport, status) {
+        if (status !== Ci.nsISocketTransport.STATUS_CONNECTED_TO) return;
+        win.clearTimeout(timer);
+        timer = win.setTimeout(() => end(true), 250);
+      },
+    }, thread);
+    const input = transport.openInputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncInputStream);
+    input.asyncWait({
+      onInputStreamReady(stream) {
+        try { stream.available(); end(true); } catch { end(false); }
+      },
+    }, 0, 0, thread);
+  });
+}
+
+// Page née d'un formulaire : la recharger enverrait le formulaire une seconde fois.
+function fromPost(browser) {
+  try {
+    const history = browser.browsingContext.sessionHistory;
+    return !!history.getEntryAtIndex(history.index).postData;
+  } catch {
+    return true; // dans le doute, l'utilisateur décide
+  }
+}
+
 // Garder le document Gecko sous le jeu. L’adresse, l’historique, les formulaires
 // et la décision de recharger restent ainsi du ressort du navigateur.
 function installNetworkScene(win) {
@@ -733,15 +776,29 @@ function installNetworkScene(win) {
     overlay.className = "pouley-network";
     overlay.style.cssText = "position:absolute;inset:0;width:100%;height:100%;background:#111113;";
     overlay.dataset.scene = id;
-    overlay.finish = retry => {
+    const { host, port, scheme } = browser.currentURI;
+    const local = LOCAL_HOST.test(host) && ["connectionFailure", "netReset"].includes(reason);
+    const target = port > 0 ? port : scheme === "https" ? 443 : 80;
+    const spec = browser.currentURI.spec;
+    if (browser.pouleyReloads?.spec !== spec) browser.pouleyReloads = { spec, count: 0 };
+    overlay.probe = async () => {
+      if (!local) return { up: false, auto: false };
+      const up = await portAnswers(win, host, target);
+      if (!up) browser.pouleyReloads.count = 0;
+      // Le port répond mais la page échoue encore : trois essais, puis on laisse la main.
+      return { up, auto: browser.pouleyReloads.count < 3 };
+    };
+    overlay.finish = (retry, auto) => {
       if (tabs.selectedBrowser !== browser || browser.documentURI?.spec !== uri) return;
       browser.pouleyDetails = browser.browsingContext.currentWindowGlobal?.innerWindowId;
       close(browser);
       browser.focus();
+      if (auto) browser.pouleyReloads.count++;
       if (retry) browser.reload();
     };
     scenes.set(browser, overlay);
-    mountBar(win, ext, "pages/glace.html?reason=" + reason + "&id=" + id, 0, { overlay, stack })
+    mountBar(win, ext, "pages/glace.html?reason=" + reason + "&id=" + id +
+      (local ? "&port=" + target + (fromPost(browser) ? "&post=1" : "") : ""), 0, { overlay, stack })
       .catch(() => { if (scenes.get(browser) === overlay) close(browser); });
   };
   const progress = {
@@ -749,6 +806,7 @@ function installNetworkScene(win) {
       if (!webProgress.isTopLevel || flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) return;
       close(browser);
       if (flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_ERROR_PAGE) win.setTimeout(() => show(browser), 0);
+      else browser.pouleyReloads = null;
     },
   };
   tabs.addTabsProgressListener(progress);
@@ -758,6 +816,13 @@ function installNetworkScene(win) {
     show(tabs.selectedBrowser);
   });
   win.addEventListener("unload", () => tabs.removeTabsProgressListener(progress), { once: true });
+}
+
+// Scène affichée au premier plan d'une fenêtre, ou undefined.
+function networkScene(id) {
+  return browserWindows()
+    .map((win) => win.gBrowser.selectedBrowser?.closest(".browserStack")?.querySelector(".pouley-network"))
+    .find((scene) => scene?.dataset.scene === id);
 }
 
 // Même initialisation que les panneaux d'extension de Firefox (webext-panels.js).
@@ -1415,11 +1480,12 @@ this.pouleyPrivate = class extends ExtensionAPI {
             !!(b.securityUI?.state & Ci.nsIWebProgressListener.STATE_IS_SECURE);
         },
 
-        async finishNetworkScene(id, retry) {
-          for (const win of browserWindows()) {
-            const scene = win.gBrowser.selectedBrowser?.closest(".browserStack")?.querySelector(".pouley-network");
-            if (scene && scene.dataset.scene === id) { scene.finish(retry); return; }
-          }
+        async finishNetworkScene(id, retry, auto) {
+          networkScene(id)?.finish(retry, auto);
+        },
+
+        async probeNetworkScene(id) {
+          return networkScene(id)?.probe() ?? { up: false, auto: false };
         },
 
         // Un seul échange local à la demande. Aucune commande ne vient de la page web.
