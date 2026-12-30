@@ -9,6 +9,8 @@ import { start, tick, field, gather } from '../engine/extension/lib/glace.js';
 import assert from 'node:assert/strict';
 import { pressure, idleMinutes, candidates } from '../engine/extension/core/memory.js';
 import { parentChoices, pruneGroups } from '../engine/extension/core/folders.js';
+import { buildRules } from '../engine/extension/lib/shield.js';
+import { TRACKERS, STANDARD_CATEGORIES } from '../engine/extension/lib/trackers.js';
 import { models, promptFor, nextDue } from '../engine/extension/lib/local-model.js';
 
 test('Pression durable, mémoire disponible réelle et retour au calme', () => {
@@ -304,4 +306,42 @@ test('Le formulaire Nouvel onglet ouvre une adresse et garde les autres actions'
   assert.equal(submitted, node('b-engine2'));
   node('assistant').value = 'claude';
   assert.equal(submit('?poule'), config.fill(config.AI_PROVIDERS.claude.ask, 'poule'));
+});
+
+// Bouclier : règles de blocage, entrée par entrée (« domaine » ou « domaine/chemin »).
+const blocked = (level) => {
+  const rules = buildRules({ shieldLevel: level }).filter((r) => r.action.type === 'block');
+  return { rules, entries: rules.flatMap((r) => r.condition.requestDomains || [r.condition.urlFilter.replace(/^\|\|/, '')]) };
+};
+
+test('Bouclier désactivé : seul l’en-tête Sec-GPC reste, sauf s’il est refusé', () => {
+  const rules = buildRules({ shieldLevel: 'off' });
+  assert.equal(rules.length, 1);
+  assert.deepEqual(rules[0].action, { type: 'modifyHeaders', requestHeaders: [{ header: 'Sec-GPC', operation: 'set', value: '1' }] });
+  assert.ok(rules[0].condition.resourceTypes.includes('main_frame'));
+  assert.deepEqual(buildRules({ shieldLevel: 'off', sendGpc: false }), []);
+  assert.ok(buildRules({ shieldLevel: 'strict', sendGpc: false }).every((r) => r.action.type === 'block'));
+});
+
+test('Bouclier strict : chaque traqueur est bloqué, une seule fois et sans rien d’autre', () => {
+  assert.deepEqual(blocked('strict').entries.sort(), Object.values(TRACKERS).flat().sort());
+  assert.deepEqual(buildRules(), buildRules({ shieldLevel: 'strict', sendGpc: true }));
+});
+
+test('Bouclier standard : la mesure d’audience passe, les autres catégories sont bloquées', () => {
+  assert.ok(TRACKERS.analytics.length && !STANDARD_CATEGORIES.has('analytics'));
+  for (const category of STANDARD_CATEGORIES) assert.ok(TRACKERS[category]?.length, category);
+  const expected = Object.entries(TRACKERS).filter(([category]) => category !== 'analytics').flatMap(([, entries]) => entries);
+  assert.deepEqual(blocked('standard').entries.sort(), expected.sort());
+});
+
+test('Bouclier : un site reste joignable directement et chaque règle a son identifiant', () => {
+  for (const level of ['strict', 'standard']) {
+    for (const { condition } of blocked(level).rules) {
+      assert.equal(condition.domainType, 'thirdParty');
+      assert.ok(!condition.resourceTypes.includes('main_frame'));
+    }
+    const ids = buildRules({ shieldLevel: level }).map((r) => r.id);
+    assert.equal(new Set(ids).size, ids.length);
+  }
 });
