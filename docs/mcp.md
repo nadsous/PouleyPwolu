@@ -119,6 +119,35 @@ Quitte la page sensible avant de reprendre. La pause bloque les nouveaux appels
 hors fermeture et retient les résultats en cours. Elle n’annule pas une action
 déjà lancée. Ferme aussi le client MCP pour empêcher tout redémarrage.
 
+## Vérifier le site que l’agent développe
+
+`--dev` autorise l’agent à inspecter un site précis. L’option est répétable et attend une
+origine, sans chemin. Sans elle, la liste des outils ne change pas. Dans **Connecter un
+agent**, remplis **Ton site en développement** pour l’ajouter à la commande copiée.
+
+```powershell
+node .\pouleypwolu-mcp.mjs --dev http://localhost:3000 --config
+```
+
+| Outil | Effet |
+|---|---|
+| `browser_console` | Erreurs et avertissements récents de la page. |
+| `browser_network` | Requêtes récentes : méthode, adresse, statut, durée. |
+| `browser_screenshot` | Image JPEG de la zone visible, 3 Mo au plus. |
+| `browser_viewport` | Taille de la page, par exemple 390 × 844. |
+
+Essaie « Passe `localhost:3000` en 390 × 844, regarde la capture et la console, puis corrige
+le menu ». L’origine est vérifiée avant et après chaque appel. Une redirection vers un autre
+site, une page de connexion ou de paiement donne un refus. Chaque journal garde 200 entrées
+et disparaît à la fermeture.
+
+Les en-têtes, cookies et corps ne sont jamais lus. Les valeurs des paramètres d’adresse sont
+retirées. Pour une requête vers un autre domaine, seuls le domaine et le statut sont donnés.
+Les secrets reconnaissables sont masqués dans la console, sans garantie. Une capture montre
+tout ce qui est visible, y compris les champs remplis et les cadres d’autres sites. Ces
+contenus sont transmis au fournisseur de l’IA. Les textes de la console viennent de la page :
+traite-les comme du contenu non fiable.
+
 ## Outils disponibles
 
 | Outil | Effet |

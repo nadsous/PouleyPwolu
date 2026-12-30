@@ -2,6 +2,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -95,6 +96,17 @@ $('remote').click();
 if ($('linked').hidden || !$('onDevice').hidden) throw Error('Sélection du client');
 $('local').click();
 if (!$('linked').hidden || $('onDevice').hidden) throw Error('Modèle local');
+// Connecter un agent : le site en développement devient --dev, une adresse fausse ne copie rien.
+let copied = '';
+copy = async text => { copied = text; };
+for (const [typed, end] of [['', '--client codex'], ['localhost:3000/menu?x=1', '--client codex --dev http://localhost:3000'],
+  ['preprod.exemple.fr', '--client codex --dev https://preprod.exemple.fr'], ["http://a'b.fr", ''], ['file:///C:/', ''], ['http://moi:mdp@localhost', '']]) {
+  copied = '';
+  $('dev-site').value = typed;
+  await $('codex').onclick();
+  if (end ? !copied.endsWith(end) : copied || $('dev-site').getAttribute('aria-invalid') !== 'true') throw Error('Commande agent : ' + typed + ' : ' + copied);
+}
+$('dev-site').closest('details').open = true;
 $('name').value = 'Test';
 $('task').value = 'Essai';
 $('interval').value = '7';
@@ -121,7 +133,7 @@ if (document.title === 'ProjectOK') {
 }
 """)
         profile = Path(tmp) / 'profile'
-        profile.mkdir()
+        (profile / 'captures').mkdir(parents=True)
         (profile / 'user.js').write_text(
             'user_pref("devtools.console.stdout.chrome", true);\n'
             'user_pref("pouleypwolu.interact", true);\n'
@@ -129,6 +141,8 @@ if (document.title === 'ProjectOK') {
         result = subprocess.run(
             [binary / 'pouleypwolu.exe', '-headless', '-no-remote', '-profile', profile, 'about:blank'],
             timeout=90, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if len(sys.argv) > 1:
+            shutil.copytree(profile / 'captures', sys.argv[1], dirs_exist_ok=True)
         output = result.stdout.decode('utf-8', errors='replace')
         if result.returncode or 'POULEY_TEST_OK' not in output:
             raise RuntimeError(output[:4000] + output[4000:][-2000:])

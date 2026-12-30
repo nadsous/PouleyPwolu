@@ -116,6 +116,19 @@ Run the command for each client you registered it with. Removing the connector d
 
 Not every tool has been exercised with every client; if one behaves unexpectedly, say which client and version you used when reporting it.
 
+## Checking the site you are building
+
+Add `--dev http://localhost:3000` (repeatable, origin only) to let the assistant inspect that site. In **Connecter un agent**, fill in **Ton site en développement** to add it to the copied command. Without it, the tool list does not change.
+
+| Tool | What it does |
+|---|---|
+| `browser_console` | Recent page errors and warnings. |
+| `browser_network` | Recent requests: method, address, status, duration. |
+| `browser_screenshot` | JPEG of the visible area, up to 3 MB. |
+| `browser_viewport` | Resizes the page, for example 390 × 844. |
+
+The origin is checked before and after each call; other sites, sign-in and payment pages are refused. Headers, cookies and bodies are never read, and query values are removed. Requests to other domains only show the domain and status. A screenshot shows everything visible, including filled-in fields and frames from other sites. This content is sent to your AI provider, and console text comes from the page: treat it as untrusted.
+
 ## Troubleshooting
 
 - **The server does not start:** check `node --version` (22.4+) and that the script path exists. Run the script with `--config` in a terminal to see the error directly.
