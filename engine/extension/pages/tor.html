@@ -24,9 +24,12 @@
     .progress { display: none; margin-top: 22px; }
     .progress.on { display: block; }
     .bar { height: 6px; border-radius: 6px; background: var(--elev); overflow: hidden; }
-    .bar i { display: block; height: 100%; width: 0; background: var(--tor-2); transition: width 0.3s var(--ease-out); }
+    .bar i { display: block; height: 100%; background: var(--tor-2); transform: scaleX(0.04); transform-origin: left; transition: transform 0.25s var(--ease-out); }
     .status { margin-top: 8px; color: var(--muted); font-size: 13px; }
-    .error { color: #f87171; }
+    .failed .bar { display: none; }
+    .failed .status { margin: 0; color: #f87171; font-size: 14px; }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn:disabled:active { transform: none; }
     @media (prefers-reduced-motion: reduce) { .bar i, .btn.tor { transition: none; } }
   </style>
 </head>

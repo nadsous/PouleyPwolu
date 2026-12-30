@@ -2,26 +2,45 @@
 // progression ; la fenêtre Tor s'ouvre quand Tor est prêt et cette page se ferme.
 const P = (globalThis.browser && browser.pouleyPrivate) || chrome.pouleyPrivate;
 const $ = (id) => document.getElementById(id);
+const SLOW = 20000; // Tor se connecte en général en moins de 20 s.
 let polling = 0;
+let last = { progress: -1, at: 0 };
+
+const setBar = (progress) => { $('bar').style.transform = `scaleX(${Math.max(4, progress) / 100})`; };
 
 async function poll() {
   const st = await P.torStatus().catch(() => null);
   if (!st) return;
-  $('bar').style.width = Math.max(4, st.progress) + '%';
-  $('status').textContent = st.state === 'ready' ? 'Connecté à Tor.' : `Connexion au réseau Tor… ${st.progress} %`;
+  if (!polling) return; // réponse arrivée après la fin : ne pas écraser le message d'erreur
+  setBar(st.progress);
+  if (st.progress !== last.progress) last = { progress: st.progress, at: Date.now() };
+  const slow = st.state !== 'ready' && Date.now() - last.at > SLOW;
+  const text = st.state === 'ready' ? 'Connecté à Tor.'
+    : slow ? `Toujours à ${st.progress} %. Vérifie ta connexion à Internet : certains réseaux bloquent Tor.`
+      : `Connexion au réseau Tor… ${st.progress} %`;
+  // Même texte : ne pas le faire répéter par les lecteurs d'écran.
+  if ($('status').textContent !== text) $('status').textContent = text;
+}
+
+function fail(message) {
+  clearInterval(polling);
+  polling = 0;
+  $('status').textContent = message;
+  $('progress').classList.add('on', 'failed');
 }
 
 async function open() {
   if (!P || !P.openTorWindow) {
-    $('status').textContent = 'Cette version de PouleyPwolu ne contient pas Tor.';
-    $('status').classList.add('error');
-    $('progress').classList.add('on');
+    fail('Cette version de PouleyPwolu ne contient pas Tor.');
     return;
   }
   if ($('remember').checked) await chrome.runtime.sendMessage({ type: 'tor.remember' }).catch(() => {});
   $('go').disabled = true;
   $('progress').classList.add('on');
-  $('status').classList.remove('error');
+  $('progress').classList.remove('failed');
+  $('status').textContent = 'Connexion au réseau Tor…';
+  setBar(0);
+  last = { progress: -1, at: Date.now() };
   polling = setInterval(poll, 400);
   try {
     await P.openTorWindow();
@@ -29,10 +48,10 @@ async function open() {
     const tab = await chrome.tabs.getCurrent();
     if (tab) chrome.tabs.remove(tab.id);
   } catch (err) {
-    clearInterval(polling);
-    $('status').textContent = 'Tor n’a pas pu se connecter : ' + (err && err.message || err);
-    $('status').classList.add('error');
+    fail((err && err.message) || String(err));
+    $('go').textContent = 'Réessayer';
     $('go').disabled = false;
+    $('go').focus();
   }
 }
 
