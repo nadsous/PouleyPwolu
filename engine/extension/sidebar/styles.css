@@ -2192,3 +2192,10 @@ button.audit-row:active { transform: scale(0.985); }
 .rules-tool[hidden] { display: none; }
 body .toolbar .tool.rules-tool, body.glass .toolbar .tool.rules-tool { flex: 0 0 auto; width: auto; padding: 0 10px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--bright); background: color-mix(in srgb, #fe7146 22%, var(--tray)); border-color: color-mix(in srgb, #fe7146 50%, transparent); }
 .rules-tag { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #fe7146; }
+
+/* ───────────── Sessions (core/sessions.js) : nom et couleur sur l'onglet */
+.session-tag { --e: #37adff; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 7px; border-radius: 7px; font-size: 10.5px; font-weight: 600; color: var(--bright); background: color-mix(in srgb, var(--e) 26%, transparent); }
+.session-tag[data-color=turquoise] { --e: #00c79a; } .session-tag[data-color=green] { --e: #51cd00; } .session-tag[data-color=yellow] { --e: #ffcb00; }
+.session-tag[data-color=orange] { --e: #ff9f00; } .session-tag[data-color=red] { --e: #ff613d; } .session-tag[data-color=pink] { --e: #ff4bda; } .session-tag[data-color=purple] { --e: #af51f5; }
+.tab.asleep .session-tag { opacity: 0.7; }
+.session-select { max-width: 200px; height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--elev); color: var(--bright); font: inherit; }
