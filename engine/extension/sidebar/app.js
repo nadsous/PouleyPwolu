@@ -191,6 +191,16 @@
       lock.replaceChildren(svg(ICONS.search));
     }
 
+    const env = cur && envOf(cur.rec);
+    const envBtn = $('#btn-env');
+    envBtn.hidden = !env;
+    if (env) {
+      envBtn.style.setProperty('--e', env.color);
+      envBtn.querySelector('.env-name').textContent = env.name;
+      envBtn.title = `Environnement : ${env.name} (${env.origin})\nClic : ouvrir cette page ailleurs`;
+      envBtn.setAttribute('aria-label', 'Environnement ' + env.name + ', changer');
+    }
+
     // Capture & superposition (dans la barre d'adresse)
     const curFloating = !!(cur && rt.floating);
     $('#btn-shot').classList.toggle('hidden', !cur || curFloating);
@@ -287,6 +297,12 @@
     if (!snap.state.onboarded && !onboardingShown && !document.body.classList.contains('chromium')) startOnboarding();
   }
 
+  // Environnement (local, préprod, production) d'un onglet, d'après la liste de son poulailler.
+  const envOf = (rec) => {
+    const p = snap.state.poulaillers.find((x) => x.environments?.length && x.tabs.includes(rec)) || (snap.state.favorites.includes(rec) ? activeP() : null);
+    return p ? window.PouleyEnv.match(p.environments, rec.url) : null;
+  };
+
   function tabEl(rec, opts = {}) {
     const rt = rtOf(rec.id);
     const active = snap.currentTabId === rec.id;
@@ -307,6 +323,8 @@
     const sp = snap.split;
     if (sp && [sp.a, sp.b, sp.c].includes(rec.id) && splitActive()) el.append(icon('cote', 'eph floatmark'));
     el.append(h('span', { class: 'title' }, title));
+    const env = envOf(rec);
+    if (env) el.append(h('span', { class: 'env-tag', style: { '--e': env.color }, title: env.name + ' · ' + env.origin }, h('i', { class: 'env-dot' }), h('span', { class: 'env-name' }, env.name)));
     // Un assistant IA (extension) pilote cet onglet : son logo, et un clic l'arrête.
     const agent = rt.agent && (snap.userExtensions || []).find((e) => e.id === rt.agent);
     if (agent) {
@@ -392,7 +410,7 @@
   // Les raccourcis doivent mettre à jour les onglets sans animation ni lecture de géométrie.
   let tabsSig = '';
   function renderTabs(p) {
-    const sig = JSON.stringify([p.id, snap.currentTabId, p.groups || [], snap.split && splitActive(), (snap.userExtensions || []).length,
+    const sig = JSON.stringify([p.id, snap.currentTabId, p.groups || [], p.environments, snap.split && splitActive(), (snap.userExtensions || []).length,
       p.tabs.map((t) => { const r = rtOf(t.id); return [t.id, t.title, t.url, t.favicon, t.pinned, t.groupId, t.ephemeral, r.awake, r.loading, r.badge, r.audible, r.muted, r.floating, r.agent]; })]);
     if (sig === tabsSig) return;
     tabsSig = sig;
@@ -873,6 +891,12 @@
       { label: 'Outils de développement', icon: 'code', run: () => api.cmd('tab.devtools') },
     ];
     if (snap.cometAvailable) list.push({ label: 'Ouvrir cette page dans Comet', icon: 'comet', run: () => api.cmd('tab.openInComet') });
+    const here = current();
+    const env = here && envOf(here.rec);
+    if (env) list.unshift(...(here.p || activeP()).environments.filter((e) => e.origin !== env.origin).flatMap((e) => [
+      { label: `Ouvrir cette page en ${e.name}`, icon: 'lien', run: () => api.cmd('env.open', { origin: e.origin }) },
+      { label: `Ouvrir cette page en ${e.name}, côte à côte`, icon: 'cote', run: () => api.cmd('env.open', { origin: e.origin, split: true }) },
+    ]));
     for (const p of snap.state.poulaillers) list.push({ label: `Aller au poulailler ${p.name}`, icon: p.icon, color: p.color, run: () => api.cmd('poulailler.switch', p.id) });
     return list.filter(Boolean);
   }
@@ -1333,7 +1357,7 @@
     const gut = h('div', { class: 'pj-gut' });
     const status = h('div', { class: 'pj-status' });
     const area = h('div', { class: 'pj-area' }, gut, h('div', { class: 'pj-scroll' }, hl, ta));
-    const text = () => JSON.stringify(S(), null, 2);
+    const text = () => JSON.stringify({ ...S(), environments: window.PouleyEnv.toJson(snap.state.poulaillers) }, null, 2);
     const paint = () => {
       hl.innerHTML = J.highlight(ta.value) + '\n';
       const n = ta.value.split('\n').length;
@@ -1776,6 +1800,8 @@
     // Aperçu en direct sur toute la fenêtre si on modifie le poulailler affiché.
     const live = !!p && p.id === snap.state.activePoulailler;
     let confirmDelete = false;
+    const envs = (p?.environments || []).map((e) => ({ ...e }));
+    let envErrors = [];
     openOverlay('editor', () => {
       const root = h('div', { class: 'modal editor' });
       let preview;
@@ -1809,6 +1835,30 @@
             oninput: (e) => { data[key] = Number(e.target.value); val.textContent = pct(data[key]); paint(); } }),
           val);
       };
+      // Lignes redessinées à part : le reste de l'éditeur garde son focus.
+      const envBox = h('div', { class: 'env-list' });
+      const drawEnvs = (focus) => {
+        envBox.replaceChildren(...envs.map((e, i) => {
+          const bad = envErrors.find((x) => x.index === i);
+          const field = (key, label, placeholder) => h('input', {
+            type: 'text', class: 'env-' + key, value: e[key], placeholder, 'aria-label': label, spellcheck: 'false', maxlength: key === 'name' ? '20' : '300',
+            'aria-invalid': String(bad?.field === key),
+            oninput: (ev) => { e[key] = ev.target.value; ev.target.setAttribute('aria-invalid', 'false'); },
+            onkeydown: (ev) => { if (ev.key === 'Enter') save(); },
+          });
+          return h('div', { class: 'env-row' },
+            h('label', { class: 'env-color', title: 'Couleur', style: { background: e.color } }, h('input', { type: 'color', value: e.color.toLowerCase(), 'aria-label': 'Couleur de ' + (e.name || 'l’environnement'),
+              oninput: (ev) => { e.color = ev.target.value.toUpperCase(); ev.target.parentNode.style.background = e.color; } })),
+            field('name', 'Nom', 'Nom'), field('origin', 'Adresse', window.PouleyEnv.PRESETS[i]?.example || 'exemple.fr'),
+            h('button', { class: 'icon-btn', title: 'Retirer', 'aria-label': 'Retirer ' + (e.name || 'cet environnement'), onclick: () => { envs.splice(i, 1); envErrors = []; drawEnvs(); } }, svg(ICONS.x)),
+            bad ? h('small', { class: 'env-error', role: 'alert' }, bad.text + '.') : null);
+        }), envs.length < window.PouleyEnv.MAX ? h('button', { class: 'btn env-add', onclick: () => {
+          const next = window.PouleyEnv.PRESETS.find((x) => !envs.some((e) => e.name === x.name)) || { name: '', color: '#A66CFF' };
+          envs.push({ name: next.name, color: next.color, origin: '' });
+          drawEnvs(true);
+        } }, envs.length ? 'Ajouter' : 'Ajouter un environnement') : null);
+        if (focus) envBox.querySelectorAll('.env-origin')[envs.length - 1]?.focus();
+      };
       const draw = () => {
         const name = h('input', { type: 'text', value: data.name, placeholder: 'Nom du poulailler (Perso, Travail, Jeux…)', autofocus: true, oninput: (e) => { data.name = e.target.value; } });
         name.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') closeOverlay(); });
@@ -1826,6 +1876,8 @@
           slider('grain', 'Grain', 'Texture de pellicule par-dessus le dégradé.'),
           h('div', { class: 'toggle-row' }, h('div', { class: 'lbl' }, 'Cookies isolés', h('small', null, 'Ce poulailler a ses propres cookies et sessions (ex. deux comptes Google).')),
             switchEl(data.isolated, (v) => { data.isolated = v; draw(); })),
+          h('div', { class: 'env-title' }, 'Environnements', h('small', null, 'Local, préprod, production : une pastille sur l’onglet, et la même page ouverte ailleurs en un clic.')),
+          envBox,
           h('div', { class: 'actions' },
             p && snap.state.poulaillers.length > 1 ? h('button', { class: 'btn danger', onclick: async () => {
               if (!confirmDelete) { confirmDelete = true; draw(); return; }
@@ -1839,11 +1891,15 @@
         setTimeout(() => name.focus(), 20);
       };
       const save = () => {
-        const payload = { ...data, name: data.name.trim() || 'Poulailler' };
+        const checked = window.PouleyEnv.check(envs);
+        envErrors = checked.errors;
+        if (envErrors.length) { drawEnvs(); envBox.querySelector('[aria-invalid=true]')?.focus(); return; }
+        const payload = { ...data, environments: checked.list, name: data.name.trim() || 'Poulailler' };
         closeOverlay();
         if (p) api.cmd('poulailler.update', { id: p.id, ...payload });
         else api.cmd('poulailler.create', payload);
       };
+      drawEnvs();
       draw();
       return root;
     });
@@ -2890,6 +2946,7 @@
   $('#btn-shot').innerHTML = I.svg('capture');
   $('#btn-float').innerHTML = I.svg('superposition');
   $('#btn-shot').onclick = () => api.cmd('shot.menu');
+  $('#btn-env').onclick = () => api.cmd('env.menu');
   $('#btn-more').onclick = () => api.cmd('page.tools');
   $('#fav-label').onclick = () => { closeNest(); api.cmd('settings.set', { favoritesFolded: !S().favoritesFolded }); };
   $('#btn-pen').innerHTML = I.svg('stylo');
