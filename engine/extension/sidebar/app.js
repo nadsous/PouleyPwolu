@@ -830,6 +830,7 @@
       { label: 'Paramètres', icon: 'reglages', run: () => openSettings() },
       { label: 'Coffre à mots de passe', icon: 'cle', run: () => openVault() },
       { label: 'Inspecter le site (vie privée, technos, couleurs)', icon: 'inspecter', run: () => toggleInspector(true) },
+      { label: 'Contrôler la page avant publication', icon: 'inspecter', run: () => openInspectorTab('audit') },
       inChromiumBar() ? { label: 'Historique', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://historique' }) } : null,
       inChromiumBar() ? { label: 'Téléchargements', icon: 'oeuf', run: () => api.cmd('tab.new', { url: 'pouley://telechargements' }) } : null,
       snap.chromium ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
@@ -1925,7 +1926,7 @@
     if (inspector.key !== key) return;
     inspector.data = data;
     window.PouleyInspector.render(body, data, inspector.tab, {
-      toast, ai: AI_PROVIDERS[S().ai], askAi: (prompt) => api.cmd('ai.ask', prompt), askPage: () => api.cmd('ai.askPage'), detectPage,
+      toast, ai: AI_PROVIDERS[S().ai], askAi: (prompt) => api.cmd('ai.ask', prompt), askPage: () => api.cmd('ai.askPage'), detectPage, audit: (name, arg) => api.cmd('audit.' + name, { rec: current()?.rec.id, ...arg }),
     });
   }
   $('#insp-tabs').addEventListener('click', (e) => {
@@ -1935,7 +1936,7 @@
     if (panelMode) api.cmd('inspector.tab', { rec: panelRec, tab: inspector.tab });
     for (const x of $('#insp-tabs').children) x.classList.toggle('on', x === b);
     if (inspector.data) window.PouleyInspector.render($('#insp-body'), inspector.data, inspector.tab, {
-      toast, ai: AI_PROVIDERS[S().ai], askAi: (prompt) => api.cmd('ai.ask', prompt), askPage: () => api.cmd('ai.askPage'), detectPage,
+      toast, ai: AI_PROVIDERS[S().ai], askAi: (prompt) => api.cmd('ai.ask', prompt), askPage: () => api.cmd('ai.askPage'), detectPage, audit: (name, arg) => api.cmd('audit.' + name, { rec: current()?.rec.id, ...arg }),
     });
   });
   $('#insp-refresh').addEventListener('click', () => { inspector.key = null; maybeRefreshInspector(true); });

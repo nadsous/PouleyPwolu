@@ -50,6 +50,9 @@ function recordBlocked(chromeId, report, hit, type) {
   setBlocked(chromeId);
 }
 
+// En-têtes de la page affichée (contrôle avant mise en ligne, core/audit.js).
+export const headersOf = (chromeId) => reports.get(chromeId)?.headers || {};
+
 const FILTER = { urls: ['<all_urls>'] };
 const seen = new Map(); // requestId -> id d'onglet (requête déjà comptée comme bloquée)
 
