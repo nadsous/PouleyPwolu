@@ -1118,8 +1118,34 @@ async function torDataDir() {
   return data;
 }
 
+// Choix du pont : gardé dans les préférences de ce profil, jamais envoyé ni synchronisé.
+function savedBridges() {
+  try {
+    const { mode, custom } = JSON.parse(Services.prefs.getStringPref("pouleypwolu.tor.bridges", "{}"));
+    return { mode: ponts().MODES.includes(mode) ? mode : "direct", custom: String(custom || "") };
+  } catch {
+    return { mode: "direct", custom: "" };
+  }
+}
+function ponts() {
+  return ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/ponts.sys.mjs");
+}
+async function torBridgeArgs() {
+  const { mode, custom } = savedBridges();
+  if (mode === "direct") return [];
+  const dir = PathUtils.parent(torExe());
+  if (!(await IOUtils.exists(PathUtils.join(dir, "lyrebird.exe")))) {
+    throw new Error("lyrebird.exe est absent : les ponts ne peuvent pas démarrer. Réinstalle PouleyPwolu, ou vérifie que ton antivirus ne l'a pas supprimé.");
+  }
+  return ponts().bridgeArgs(mode, custom, await IOUtils.readJSON(PathUtils.join(dir, "pt_config.json")));
+}
+
 // Journal de tor.exe → phrase affichée sur la page Tor.
+const PT_FAILURE = /Managed proxy .*(terminated|failed|died|could not)|Could not launch managed proxy|Failed to start process/i;
 function torFailure(log) {
+  if (PT_FAILURE.test(log)) {
+    return "Le programme des ponts (lyrebird.exe) s'est arrêté. Vérifie ton antivirus, puis réessaie.";
+  }
   if (/another Tor process is running/i.test(log)) {
     return "Tor tourne déjà pour ce profil. Ferme l'autre PouleyPwolu, ou attends quelques secondes, puis réessaie.";
   }
@@ -1144,6 +1170,7 @@ async function startTor() {
     tor.state = "starting";
     tor.progress = 0;
     tor.error = "";
+    const bridges = await torBridgeArgs();
     const data = await torDataDir();
     const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
     const proc = await Subprocess.call({
@@ -1157,7 +1184,9 @@ async function startTor() {
         "--Log", "notice stdout",
         // Tor s'arrête tout seul si PouleyPwolu se ferme ou plante.
         "--__OwningControllerProcess", String(Services.appinfo.processID),
+        ...bridges,
       ],
+      workdir: PathUtils.parent(exe), // lyrebird.exe s'y trouve
       stderr: "stdout",
     });
     tor.proc = proc;
@@ -1183,6 +1212,8 @@ async function startTor() {
             if (tor.progress >= 100 && tor.proxy) { tor.state = "ready"; done(); }
           }
           if (/\[(warn|err)\]/.test(line)) problems = (problems + line + "\n").slice(-4000);
+          // Sans son transport, Tor attendrait pour toujours.
+          if (bridges.length && tor.state !== "ready" && PT_FAILURE.test(line)) proc.kill(0).catch(() => {});
         }
       }
       if (tor.proc === proc) {
@@ -1966,6 +1997,19 @@ this.pouleyPrivate = class extends ExtensionAPI {
         // ── Fenêtre Tor
         async torStatus() {
           return { state: tor.state, progress: tor.progress, error: tor.error, windows: torWindows().length };
+        },
+
+        async getTorBridges() {
+          return savedBridges();
+        },
+
+        async setTorBridges({ mode, custom }) {
+          try {
+            if (mode === "custom") ponts().parseBridges(custom);
+          } catch (err) {
+            throw new ExtensionUtils.ExtensionError(err.message);
+          }
+          Services.prefs.setStringPref("pouleypwolu.tor.bridges", JSON.stringify({ mode, custom }));
         },
 
         async openTorWindow() {

@@ -30,6 +30,19 @@
     .failed .status { margin: 0; color: #f87171; font-size: 14px; }
     .btn:disabled { opacity: 0.55; cursor: default; }
     .btn:disabled:active { transform: none; }
+    details { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+    summary { cursor: pointer; color: var(--bright); font-weight: 600; font-size: 14px; }
+    fieldset { margin: 12px 0 0; padding: 0; border: 0; display: grid; gap: 2px; }
+    .way { display: grid; grid-template-columns: 18px 1fr; gap: 12px; padding: 8px 10px; margin: 0 -10px; border-radius: 10px; cursor: pointer; color: var(--bright); font-size: 14px; }
+    .way input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--tor-2); }
+    .way small { display: block; color: var(--muted); font-size: 13px; }
+    textarea { width: 100%; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--base); color: var(--bright); font: 12.5px/1.6 'JetBrains Mono', monospace; resize: vertical; }
+    textarea[aria-invalid=true] { border-color: #f87171; }
+    #custom-box p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+    #custom-box a { color: var(--tor-2); }
+    #bridge-error { color: #f87171; font-size: 14px; margin: 8px 0 0; }
+    #bridge-error:empty { display: none; }
+    @media (hover: hover) and (pointer: fine) { .way:hover { background: var(--elev); } }
     @media (prefers-reduced-motion: reduce) { .bar i, .btn.tor { transition: none; } }
   </style>
 </head>
@@ -48,6 +61,20 @@
       PouleyPwolu protège <b>moins que le <a href="https://www.torproject.org/download/" target="_blank" rel="noreferrer">Tor Browser</a></b>,
       où tous les utilisateurs ont exactement la même empreinte. Si ta sécurité en dépend
       (journalisme, lanceur d’alerte…), utilise le Tor Browser.</p>
+    <details id="bridges">
+      <summary>Tor est bloqué chez toi ? Passe par un pont</summary>
+      <fieldset>
+        <label class="way"><input type="radio" name="way" value="direct" checked><span>Connexion directe<small>Le plus rapide, si Tor n’est pas bloqué.</small></span></label>
+        <label class="way"><input type="radio" name="way" value="snowflake"><span>Snowflake<small>Passe par l’ordinateur de bénévoles, comme un appel vidéo.</small></span></label>
+        <label class="way"><input type="radio" name="way" value="obfs4"><span>obfs4 intégré<small>Trafic brouillé vers un pont connu. Plus stable, parfois bloqué.</small></span></label>
+        <label class="way"><input type="radio" name="way" value="custom"><span>Pont personnalisé<small>Le plus discret : un pont que tu as demandé toi-même.</small></span></label>
+      </fieldset>
+      <div id="custom-box" hidden>
+        <textarea id="custom" rows="4" spellcheck="false" aria-label="Ponts, un par ligne" placeholder="obfs4 192.0.2.1:443 … cert=… iat-mode=0"></textarea>
+        <p>Un pont par ligne. Demande-les sur <a href="https://bridges.torproject.org" target="_blank" rel="noreferrer">bridges.torproject.org</a>. Ils restent sur ce PC.</p>
+      </div>
+      <p id="bridge-error" role="alert"></p>
+    </details>
     <div class="actions" id="actions">
       <button class="btn tor" id="go" autofocus>Ouvrir une fenêtre Tor</button>
       <label class="remember"><input type="checkbox" id="remember" /> Ne plus afficher cette page</label>
@@ -55,6 +82,7 @@
     <div class="progress" id="progress" role="status" aria-live="polite">
       <div class="bar"><i id="bar"></i></div>
       <div class="status" id="status">Connexion au réseau Tor…</div>
+      <button class="btn sm" id="stop" hidden style="margin-top:12px">Arrêter et changer de pont</button>
     </div>
   </main>
   <script src="tor.js"></script>

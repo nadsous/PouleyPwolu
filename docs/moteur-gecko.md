@@ -218,7 +218,12 @@ Changer `firefox`, `url` et `sha256` dans `engine/source.lock.json` (empreintes 
    `pages/tor.html`, API `openTorWindow` / `torStatus` / `stopTor` dans
    `experiments/parent.js`, `tor.exe` ajouté par `scripts/prepare.py` (version et empreinte
    dans `engine/source.lock.json`). Tant qu'une fenêtre Tor est ouverte, **toutes** les
-   fenêtres privées passent par Tor. Ponts (pays qui bloquent Tor) : plus tard.
+   fenêtres privées passent par Tor.
+   - ponts pour les réseaux qui bloquent Tor : Snowflake, obfs4 intégré ou pont personnalisé
+     (obfs4, WebTunnel, meek), choisis sur la page Tor. `lyrebird.exe` et `pt_config.json`
+     viennent de la même archive vérifiée. Les lignes collées sont validées par
+     `experiments/ponts.sys.mjs` et restent dans le profil. Tests : `node --test scripts/test-ponts.mjs`
+     et, avec Internet, `python -B scripts/test-ponts.py snowflake` puis `obfs4` ;
    - `tor.exe` du Tor Project (BSD-3) fourni avec PouleyPwolu, lancé seulement à
      l'ouverture d'une fenêtre Tor (barre de connexion), arrêté à sa fermeture ;
    - port SOCKS libre choisi à chaque démarrage et dossier `tor` dans le dossier local du
@@ -238,7 +243,7 @@ Changer `firefox`, `url` et `sha256` dans `engine/source.lock.json` (empreintes 
 ## Licences
 
 Firefox est sous licence MPL-2.0 : les fichiers de Firefox modifiés restent sous MPL-2.0,
-le reste de PouleyPwolu garde sa licence. Iconoir est sous licence MIT, Tor sous BSD-3.
+le reste de PouleyPwolu garde sa licence. Iconoir est sous licence MIT, Tor sous BSD-3 (licences de `lyrebird.exe` dans `tor\LICENSE-lyrebird.txt`).
 « Firefox » et « Mozilla » sont des marques de la Mozilla Foundation : PouleyPwolu ne les
 utilise pas comme nom de produit et n'est pas affilié à Mozilla.
 Le nom et le logo PouleyPwolu appartiennent à Nadir Tounsi (Nads).
