@@ -39,6 +39,7 @@
     "downloads",
     "webRequest",
     "cookies",
+    "contextualIdentities",
     "browsingData",
     "downloads.open",
     "history",

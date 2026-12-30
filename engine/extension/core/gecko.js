@@ -43,6 +43,10 @@ const needsPrivilege = (url) => typeof url === 'string' && /^(about|chrome):/i.t
 // chrome.tabs.create / update, avec les pages internes de Firefox.
 export async function tabsCreate(props = {}) {
   const url = geckoUrl(props.url);
+  if (needsPrivilege(url) && P && props.cookieStoreId) {
+    const tab = await chrome.tabs.create({ ...props, url: 'about:blank' });
+    return tabsUpdate(tab.id, { url, active: props.active });
+  }
   if (needsPrivilege(url) && P) {
     const id = await P.openInternal({ url, windowId: props.windowId ?? null, active: props.active !== false, tabId: null });
     return chrome.tabs.get(id);

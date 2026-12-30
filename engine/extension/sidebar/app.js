@@ -98,7 +98,7 @@
   }
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
-    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON' }[host] || 'PouleyPwolu';
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', sessions: 'Sessions' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -235,7 +235,7 @@
     setHtml(pIcon, I.svg(p.icon));
     pIcon.style.setProperty('--c', p.color);
     $('#poulailler-name').textContent = p.name;
-    $('#poulailler-lock').classList.toggle('hidden', !p.isolated);
+    $('#poulailler-lock').classList.toggle('hidden', !p.session);
 
     const favLabel = $('#fav-label');
     favLabel.classList.toggle('hidden', !snap.state.favorites.length && !dragging);
@@ -307,6 +307,8 @@
     const sp = snap.split;
     if (sp && [sp.a, sp.b, sp.c].includes(rec.id) && splitActive()) el.append(icon('cote', 'eph floatmark'));
     el.append(h('span', { class: 'title' }, title));
+    const session = rec.store && (snap.state.sessions || []).find((s) => s.id === rec.store);
+    if (session) el.append(h('span', { class: 'session-tag', 'data-color': session.color, title: 'Session ' + session.name }, session.name));
     // Un assistant IA (extension) pilote cet onglet : son logo, et un clic l'arrête.
     const agent = rt.agent && (snap.userExtensions || []).find((e) => e.id === rt.agent);
     if (agent) {
@@ -392,8 +394,8 @@
   // Les raccourcis doivent mettre à jour les onglets sans animation ni lecture de géométrie.
   let tabsSig = '';
   function renderTabs(p) {
-    const sig = JSON.stringify([p.id, snap.currentTabId, p.groups || [], snap.split && splitActive(), (snap.userExtensions || []).length,
-      p.tabs.map((t) => { const r = rtOf(t.id); return [t.id, t.title, t.url, t.favicon, t.pinned, t.groupId, t.ephemeral, r.awake, r.loading, r.badge, r.audible, r.muted, r.floating, r.agent]; })]);
+    const sig = JSON.stringify([p.id, snap.currentTabId, p.groups || [], snap.state.sessions, snap.split && splitActive(), (snap.userExtensions || []).length,
+      p.tabs.map((t) => { const r = rtOf(t.id); return [t.id, t.title, t.url, t.favicon, t.pinned, t.groupId, t.ephemeral, t.store, r.awake, r.loading, r.badge, r.audible, r.muted, r.floating, r.agent]; })]);
     if (sig === tabsSig) return;
     tabsSig = sig;
     const pinned = p.tabs.filter((t) => t.pinned);
@@ -842,7 +844,9 @@
       { label: 'Journal des accès IA et coffre', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
       { label: 'Ouvrir l’assistant IA (Ctrl+E)', icon: 'ia', run: () => api.cmd('ai.toggle') },
       { label: `Résumer la page avec ${ai.label}`, logo: s.ai, run: () => api.cmd('ai.askPage') },
-      { label: 'Onglet éphémère (rien n’est gardé)', icon: 'fantome', run: () => api.cmd('tab.new', { ephemeral: true }) },
+      { label: 'Onglet éphémère (cookies effacés à la fermeture)', icon: 'fantome', run: () => api.cmd('tab.new', { ephemeral: true }) },
+      ...(/^https?:/.test(current()?.rec.url || '') ? (snap.state.sessions || []).filter((x) => x.id !== current().rec.store).map((x) => ({ label: `Rouvrir dans la session ${x.name}`, icon: 'onglet', run: () => api.cmd('session.reopen', x.id) })) : []),
+      { label: 'Sessions : plusieurs comptes sur un site', icon: 'onglet', run: () => api.cmd('session.manage') },
       { label: 'Rouvrir le dernier onglet fermé', icon: 'retour', run: () => api.cmd('tab.reopen') },
       { label: 'Épingler / désépingler l’onglet', icon: 'epingle', run: () => api.cmd('tab.pin') },
       { label: 'Ajouter / retirer des favoris', icon: 'etoile', run: () => api.cmd('tab.favorite') },
@@ -1770,7 +1774,7 @@
     if (pageOnly('editor', p ? p.id : null)) return;
     const base = p || { color: POULAILLER_COLORS[snap.state.poulaillers.length % POULAILLER_COLORS.length] };
     const data = {
-      name: p ? p.name : '', icon: p ? p.icon : 'oeuf', isolated: p ? p.isolated : false,
+      name: p ? p.name : '', icon: p ? p.icon : 'oeuf', session: p?.session || '',
       ...lookOf(base),
     };
     // Aperçu en direct sur toute la fenêtre si on modifie le poulailler affiché.
@@ -1824,8 +1828,11 @@
             h('div', null, h('div', { class: 'editor-label' }, 'Couleur du dégradé'), swatches('color2'))),
           slider('gradient', 'Transparence du dégradé', 'À gauche : presque invisible. À droite : couleurs franches.'),
           slider('grain', 'Grain', 'Texture de pellicule par-dessus le dégradé.'),
-          h('div', { class: 'toggle-row' }, h('div', { class: 'lbl' }, 'Cookies isolés', h('small', null, 'Ce poulailler a ses propres cookies et sessions (ex. deux comptes Google).')),
-            switchEl(data.isolated, (v) => { data.isolated = v; draw(); })),
+          h('div', { class: 'toggle-row' }, h('div', { class: 'lbl' }, 'Session par défaut', h('small', null, 'Ses nouveaux onglets utilisent ces connexions, par exemple un second compte Google.')),
+            (snap.state.sessions || []).length
+              ? h('select', { class: 'session-select', 'aria-label': 'Session par défaut', onchange: (e) => { data.session = e.target.value; } },
+                ...[{ id: '', name: 'Session normale' }, ...snap.state.sessions].map((s) => h('option', { value: s.id, ...(s.id === data.session ? { selected: true } : {}) }, s.name)))
+              : h('button', { class: 'btn', onclick: () => { closeOverlay(); api.cmd('session.manage'); } }, 'Créer une session')),
           h('div', { class: 'actions' },
             p && snap.state.poulaillers.length > 1 ? h('button', { class: 'btn danger', onclick: async () => {
               if (!confirmDelete) { confirmDelete = true; draw(); return; }

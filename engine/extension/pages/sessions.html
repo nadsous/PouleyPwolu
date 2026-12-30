@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Sessions</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="sessions.css">
+</head>
+<body>
+  <header class="top"><h1>Sessions</h1></header>
+  <main>
+    <p>Chaque session garde ses propres connexions. Ouvre le même site avec deux comptes, côte à côte.</p>
+    <form id="add">
+      <input id="name" maxlength="30" placeholder="Client, Admin, Travail…" aria-label="Nom de la nouvelle session" autocomplete="off">
+      <button class="btn primary">Créer la session</button>
+    </form>
+    <p id="error" role="alert"></p>
+    <div id="list"></div>
+    <section>
+      <h2>S’en servir</h2>
+      <p>Clic droit sur un onglet, puis « Rouvrir dans une session ». Un poulailler peut aussi avoir sa session par défaut : clic droit sur son nom, « Modifier ».</p>
+      <h2>Ce qui est séparé</h2>
+      <p>Les cookies, le stockage des sites et le cache.</p>
+      <h2>Ce qui reste commun</h2>
+      <p>L’adresse IP, l’historique, les mots de passe et les extensions. Une session ne rend pas anonyme.</p>
+    </section>
+  </main>
+  <script type="module" src="sessions.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

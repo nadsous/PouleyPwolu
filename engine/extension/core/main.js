@@ -14,6 +14,7 @@ import * as focus from './focus.js';
 import { siteOf } from '../lib/trackers.js';
 import { applyShield } from '../lib/shield.js';
 import * as ext from './extensions.js';
+import { NORMAL, ephemeralStore, sweep, purge, repair } from './sessions.js';
 import { importMigration } from './migration.js';
 import { geckoUrl, tabsCreate, tabsUpdate, isNativeNewTab } from './gecko.js';
 
@@ -189,7 +190,8 @@ async function ensureView(recId, active = false) {
   if (creating.has(recId)) return creating.get(recId);
   const job = (async () => {
     const windowId = await mainWindow();
-    const tab = await tabsCreate({ windowId, url: toChrome(f.rec.url), active });
+    if (f.rec.ephemeral && !f.rec.store) await ephemeralStore(f.rec);
+    const tab = await tabsCreate({ windowId, url: toChrome(f.rec.url), active, ...(f.rec.store ? { cookieStoreId: f.rec.store } : {}) });
     return bind(recId, tab.id);
   })().finally(() => creating.delete(recId));
   creating.set(recId, job);
@@ -282,9 +284,18 @@ function updateRec(tabId, patch) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Actions sur les onglets (reprises de main.js)
 
-function openTab({ url, input, poulaillerId, background, ephemeral, index, groupId, adopt } = {}) {
+// Session d'un nouvel onglet : celle demandée ('' = normale), sinon celle du poulailler.
+function storeFor(p, wanted, ephemeral, adopt) {
+  if (adopt != null || ephemeral) return wanted || '';
+  const id = wanted ?? p.session;
+  return (store.state.sessions || []).some((s) => s.id === id) ? id : '';
+}
+
+function openTab({ url, input, poulaillerId, background, ephemeral, index, groupId, adopt, store: wanted } = {}) {
   const p = store.state.poulaillers.find((x) => x.id === poulaillerId) || activePoulailler();
   const rec = makeTab(input != null ? resolveInput(input) : url, ephemeral ? { ephemeral: true, title: 'Onglet éphémère' } : {});
+  const session = storeFor(p, wanted, ephemeral, adopt);
+  if (session) rec.store = session;
   const pinnedCount = p.tabs.filter((t) => t.pinned).length;
   const at = typeof index === 'number' ? index : newTabIndex(p, pinnedCount);
   p.tabs.splice(Math.max(pinnedCount, Math.min(at, p.tabs.length)), 0, rec);
@@ -331,7 +342,7 @@ function closeTab(tabId = currentTabId) {
   if (!f) return;
   const wasCurrent = tabId === currentTabId;
   if (!f.rec.ephemeral && f.rec.url && f.rec.url !== 'pouley://newtab') {
-    closedTabs.push({ url: f.rec.url, poulaillerId: f.poulailler && f.poulailler.id });
+    closedTabs.push({ url: f.rec.url, poulaillerId: f.poulailler && f.poulailler.id, store: f.rec.store || '' });
     if (closedTabs.length > 25) closedTabs.shift();
   }
   // Fermer un onglet épinglé (ou un favori) le met juste en veille, comme Arc.
@@ -354,6 +365,7 @@ function closeTab(tabId = currentTabId) {
   runtime.delete(tabId);
   f.list.splice(f.list.indexOf(f.rec), 1);
   normalizeGroups(f.poulailler);
+  if (f.rec.ephemeral) sweepSoon();
   if (f.poulailler.activeTab === tabId) f.poulailler.activeTab = next ? next.id : null;
   if (wasCurrent && !next) {
     currentTabId = null;
@@ -361,6 +373,29 @@ function closeTab(tabId = currentTabId) {
   }
   store.save();
   scheduleBroadcast();
+}
+
+// Ferme pour de bon, favoris et épingles compris (session supprimée).
+export function dropTab(tabId) {
+  const f = findTab(tabId);
+  if (!f) return;
+  f.rec.pinned = false;
+  if (!f.poulailler) {
+    f.list.splice(f.index, 1);
+    if (tabId === currentTabId) switchPoulailler(activePoulailler().id);
+    destroyView(tabId);
+    runtime.delete(tabId);
+    store.save();
+    return scheduleBroadcast();
+  }
+  closeTab(tabId);
+}
+
+// Session jetable effacée dès que son dernier onglet est vraiment fermé.
+let sweeping = null;
+function sweepSoon(tries = 8) {
+  clearTimeout(sweeping);
+  sweeping = setTimeout(() => sweep(store.state).catch((err) => console.error('[sessions]', err)).then(() => { if (tries) sweepSoon(tries - 1); }), 600);
 }
 
 async function withView(tabId, fn) {
@@ -449,7 +484,7 @@ function togglePin(tabId) {
 
 function reopenClosed() {
   const last = closedTabs.pop();
-  if (last) openTab({ url: last.url, poulaillerId: last.poulaillerId });
+  if (last) openTab({ url: last.url, poulaillerId: last.poulaillerId, store: last.store });
 }
 
 async function zoom(delta) {
@@ -473,6 +508,7 @@ function markInactive(id) {
 
 let lowSamples = 0;
 async function housekeeping() {
+  await sweep(store.state).catch(() => {});
   const now = Date.now();
   const memory = S().memoryMode === 'perso' ? null : await chrome.system.memory.getInfo().catch(() => null);
   lowSamples = pressure(lowSamples, memory);
@@ -501,7 +537,7 @@ async function housekeeping() {
           changed = true;
           destroyView(t.id);
           runtime.delete(t.id);
-          if (!t.ephemeral && /^https?:/.test(t.url)) store.state.archive.unshift({ url: t.url, title: t.title, favicon: t.favicon, at: now, poulailler: p.name });
+          if (!t.ephemeral && /^https?:/.test(t.url)) store.state.archive.unshift({ url: t.url, title: t.title, favicon: t.favicon, at: now, poulailler: p.name, ...(t.store ? { store: t.store } : {}) });
         } else keep.push(t);
       }
       if (p.tabs.length !== keep.length) { p.tabs = keep; normalizeGroups(p); }
@@ -782,7 +818,7 @@ export const commands = {
     rt.muted = !t.mutedInfo.muted;
     scheduleBroadcast();
   }),
-  'tab.duplicate': (id) => { const f = findTab(id || currentTabId); if (f) openTab({ url: f.rec.url, poulaillerId: f.poulailler && f.poulailler.id }); },
+  'tab.duplicate': (id) => { const f = findTab(id || currentTabId); if (f) openTab({ url: f.rec.url, poulaillerId: f.poulailler && f.poulailler.id, store: f.rec.store || '', ephemeral: f.rec.ephemeral }); },
   'tab.reopen': () => reopenClosed(),
   'tab.zoom': (d) => zoom(Number(d) || 0),
   'tab.sleep': (id) => sleepView(id),
@@ -809,6 +845,7 @@ export const commands = {
       ] } : null,
       snapshotExtra.split && !snapshotExtra.split.c && ![snapshotExtra.split.a, snapshotExtra.split.b].includes(id)
         ? { label: 'Ajouter une troisième colonne', click: () => commands['split.addThird'](id) } : null,
+      /^https?:/.test(f.rec.url) ? { label: 'Rouvrir dans une session', submenu: commands['session.items'](f.rec) } : null,
       { label: 'Dupliquer', click: () => commands['tab.duplicate'](id) },
       { label: 'Copier l’adresse', click: () => sendUi('clipboard', f.rec.url) },
       awake ? { label: rt.muted ? 'Réactiver le son' : 'Couper le son', click: () => commands['tab.mute'](id) } : null,
@@ -837,22 +874,22 @@ export const commands = {
     ]);
   },
   'poulailler.switch': (id) => switchPoulailler(id),
-  'poulailler.create': ({ name, color, icon, isolated = false, ...look } = {}) => {
+  'poulailler.create': ({ name, color, icon, session, ...look } = {}) => {
     const p = makePoulailler(String(name || 'Poulailler').slice(0, 40), validColor(color) || '#FFE100', normalize(icon));
-    p.isolated = !!isolated;
+    if (session) p.session = session;
     applyLook(p, look);
     store.state.poulaillers.push(p);
     switchPoulailler(p.id);
     return p.id;
   },
-  'poulailler.update': ({ id, name, color, icon, isolated, ...look }) => {
+  'poulailler.update': ({ id, name, color, icon, session, ...look }) => {
     const p = store.state.poulaillers.find((x) => x.id === id);
     if (!p) return;
     if (name != null) p.name = String(name).slice(0, 40);
     if (validColor(color)) p.color = validColor(color);
     applyLook(p, look);
     if (icon) p.icon = normalize(icon);
-    if (isolated != null) p.isolated = !!isolated;
+    if (session != null) p.session = session;
     store.save();
     scheduleBroadcast();
   },
@@ -980,7 +1017,7 @@ export const commands = {
     const item = a[i];
     if (!item) return;
     a.splice(i, 1);
-    openTab({ url: item.url });
+    openTab({ url: item.url, store: item.store || '' });
   },
   'archive.clear': () => { store.state.archive = []; store.save(); scheduleBroadcast(); },
   'tab.listMenu': () => {
@@ -1083,6 +1120,8 @@ export function openPage(name, query = '') {
 // ─────────────────────────────────────────────────────────────────────────────
 // Événements des onglets Chromium
 
+const storeOf = (tab) => (tab.cookieStoreId && tab.cookieStoreId !== NORMAL ? tab.cookieStoreId : '');
+
 // Onglet créé par Chromium (lien « nouvel onglet », popup, Ctrl+T natif…) : il rejoint la barre.
 chrome.tabs.onCreated.addListener((tab) => {
   setTimeout(async () => {
@@ -1104,7 +1143,7 @@ chrome.tabs.onCreated.addListener((tab) => {
     openTab({
       url, adopt: tab.id, background: !tab.active,
       poulaillerId: of && of.poulailler ? of.poulailler.id : undefined,
-      groupId: of && of.rec.groupId, ephemeral: of && of.rec.ephemeral,
+      groupId: of && of.rec.groupId, ephemeral: of && of.rec.ephemeral && of.rec.store === tab.cookieStoreId, store: storeOf(tab),
     });
   }, 50);
 });
@@ -1218,6 +1257,8 @@ async function start() {
   }
   const oldExtensions = isolated ? null : await importMigration(store).catch((err) => { console.error('[migration]', err); return null; });
   const sess = await chrome.storage.session.get(['bindings', 'currentTabId', 'mainWindowId']);
+  if (!sess.bindings) await purge(store.state, NEWTAB).catch((err) => console.error('[sessions]', err));
+  await repair(store.state).catch((err) => console.error('[sessions]', err));
   const open = new Map((await chrome.tabs.query({})).map((t) => [t.id, t]));
   // Le service worker a été mis en sommeil : on retrouve les liens.
   for (const [chromeId, recId] of sess.bindings || []) {
@@ -1233,9 +1274,9 @@ async function start() {
     if (!win || win.type !== 'normal' || win.incognito) continue;
     const url = fromChrome(tab.pendingUrl || tab.url);
     const known = store.state.poulaillers.flatMap((p) => p.tabs).concat(store.state.favorites)
-      .find((r) => r.url === url && !runtime.get(r.id)?.chromeId);
+      .find((r) => r.url === url && (r.store || '') === storeOf(tab) && !runtime.get(r.id)?.chromeId);
     if (known) bind(known.id, tab.id);
-    else openTab({ url, adopt: tab.id, background: !tab.active });
+    else openTab({ url, adopt: tab.id, background: !tab.active, store: storeOf(tab) });
     if (tab.active) currentTabId = byChrome.get(tab.id);
   }
   // Premier lancement : l'histoire d'installation, en pleine fenêtre.
