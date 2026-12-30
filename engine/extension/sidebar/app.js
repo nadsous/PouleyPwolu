@@ -98,7 +98,7 @@
   }
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
-    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON' }[host] || 'PouleyPwolu';
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', ecrans: 'Aperçu multi-écrans' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -871,6 +871,8 @@
       { label: 'Effacer cookies et données de navigation', icon: 'effacer', run: () => api.cmd('data.clearAll') },
       { label: 'Revoir l’histoire de Pouley', icon: 'livre', run: () => api.cmd('onboarding.replay') },
       { label: 'Outils de développement', icon: 'code', run: () => api.cmd('tab.devtools') },
+      { label: 'Voir comme sur un téléphone', icon: 'code', run: () => api.cmd('tab.phone') },
+      { label: 'Aperçu multi-écrans', icon: 'code', run: () => api.cmd('tab.screens') },
     ];
     if (snap.cometAvailable) list.push({ label: 'Ouvrir cette page dans Comet', icon: 'comet', run: () => api.cmd('tab.openInComet') });
     for (const p of snap.state.poulaillers) list.push({ label: `Aller au poulailler ${p.name}`, icon: p.icon, color: p.color, run: () => api.cmd('poulailler.switch', p.id) });
@@ -1230,6 +1232,8 @@
         { type: 'bool', set: 'jsonViewer', name: 'visionneuse_json', label: 'Visionneuse JSON', help: 'Les pages qui renvoient du JSON (API, fichiers .json) s’affichent en arbre coloré : replier, filtrer, copier le chemin d’une clé (clic sur la clé), vue formatée ou brute.' },
         { type: 'actions', help: 'Le dernier site affiché :', items: [
           { label: 'Outils de développement', cmd: 'dev --outils', run: () => api.cmd('tab.devtools') },
+          { label: 'Voir comme sur un téléphone', cmd: 'dev --telephone', run: () => api.cmd('tab.phone') },
+          { label: 'Aperçu multi-écrans', cmd: 'dev --ecrans', run: () => api.cmd('tab.screens') },
           { label: 'Code source', cmd: 'dev --source', run: () => api.cmd('dev.source') },
           { label: 'Rapport de la page (JSON)', cmd: 'dev --rapport', run: () => api.cmd('dev.report') },
           { label: 'Couper / remettre le JavaScript du site', cmd: 'dev --javascript', run: () => api.cmd('dev.javascript') },

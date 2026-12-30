@@ -176,6 +176,13 @@
         { "name": "windowId", "type": "integer" }, { "name": "title", "type": "string" },
         { "name": "text", "type": "string" }, { "name": "okLabel", "type": "string" }
       ] },
+      { "name": "togglePhone", "type": "function", "async": true, "parameters": [
+        { "name": "tabId", "type": "integer" }
+      ] },
+      { "name": "screens", "type": "function", "async": true, "parameters": [
+        { "name": "task", "type": "string", "enum": ["open", "place", "sync", "reload", "capture", "close"] },
+        { "name": "data", "type": "any" }
+      ] },
       { "name": "clearSiteCache", "type": "function", "async": true, "parameters": [
         { "name": "tabId", "type": "integer" }, { "name": "origin", "type": "string" }
       ] },
