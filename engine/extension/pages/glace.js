@@ -1,4 +1,5 @@
 import { start, tick, field, gather } from '../lib/glace.js';
+import { waitForServer } from './attente.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -16,8 +17,9 @@ if (Object.hasOwn(errors, reason)) {
   const [title, hint] = errors[reason];
   $('error').textContent = title;
   $('hint').textContent = hint;
-  addEventListener('online', () => { $('hint').textContent = 'Le réseau est de nouveau disponible. Tu peux réessayer.'; });
-  addEventListener('offline', () => { $('hint').textContent = errors.netOffline[1]; });
+  if (query.has('port')) waitForServer(query, reason);
+  else addEventListener('online', () => { $('hint').textContent = 'Le réseau est de nouveau disponible. Tu peux réessayer.'; });
+  if (!query.has('port')) addEventListener('offline', () => { $('hint').textContent = errors.netOffline[1]; });
   for (const id of ['details', 'retry']) $(id).onclick = () => browser.pouleyPrivate.finishNetworkScene(query.get('id'), id === 'retry');
 }
 
@@ -322,7 +324,7 @@ function play() {
 }
 $('play').onclick=play;
 addEventListener('keydown',e=>{
-  if(mode==='classic'||e.ctrlKey||e.altKey||e.metaKey||e.target.closest('button,a,summary')) return;
+  if(document.body.classList.contains('waiting')||mode==='classic'||e.ctrlKey||e.altKey||e.metaKey||e.target.closest('button,a,summary')) return;
   const k=e.key.toLowerCase();
   if(!['p',' ','enter','arrowleft','arrowright','arrowdown','arrowup','z','q','s','d','w','a'].includes(k)) return;
   e.preventDefault();

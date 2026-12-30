@@ -56,3 +56,21 @@ a { margin-left: auto; color: var(--text); }
   #powers { margin-left: 0; }
   footer { gap:8px; }
 }
+
+/* Serveur local arrêté (attente.js) : l’attente d’abord, les jeux sur demande. */
+#hen { position: relative; flex: none; width: 44px; height: 44px; }
+.waiting main { width: min(94vw, 560px); }
+.waiting :is(#games, #rink, #classic) { display: none; }
+.waiting header { margin: 0; padding: 0; border: 0; gap: 10px; }
+.waiting #hen { width: 72px; height: 72px; margin-bottom: 10px; }
+.waiting header > div { flex: 1 0 100%; margin-bottom: 14px; }
+.waiting #hint { font-size: 14px; line-height: 1.5; }
+.waiting #retry { order: -1; }
+.waiting #hen, .waiting header > div { order: -2; }
+#hen::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: #6d7486; box-shadow: 0 0 0 3px #12151c; transition: background-color 160ms ease; }
+.watching #hen::after { background: var(--yellow); }
+.back #hen::after { background: #4ade80; }
+@media (prefers-reduced-motion: no-preference) {
+  .watching:not(.back) #hen::after { animation: watch 1.6s ease-in-out infinite alternate; }
+  @keyframes watch { to { opacity: .35; } }
+}

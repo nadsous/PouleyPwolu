@@ -89,7 +89,7 @@ Mesure sans fenêtre visible avec `python -B scripts/bench-fenetres.py` (moteur 
 
 ## Erreurs réseau et jeu
 
-Une erreur DNS, une perte de réseau, un délai dépassé ou une connexion refusée peut afficher **Les jeux du poulailler** dans une fenêtre normale. Le jeu reste immobile avant le lancement. **Détails** révèle la page de diagnostic de Gecko. **Réessayer** recharge la page. Les avertissements de certificat, les réponses HTTP comme une erreur 404, les fenêtres privées et les sessions MCP conservent leur traitement d’origine.
+Une erreur DNS, une perte de réseau, un délai dépassé ou une connexion refusée peut afficher **Les jeux du poulailler** dans une fenêtre normale. Le jeu reste immobile avant le lancement. **Détails** révèle la page de diagnostic de Gecko. **Réessayer** recharge la page. Si l’adresse est `localhost`, `*.localhost`, `127.0.0.0/8` ou `[::1]`, une page dédiée attend le retour du serveur : elle teste seulement le port demandé, chaque seconde puis de moins en moins souvent, et recharge la page quand il répond. Elle s’arrête si l’onglet est masqué. Une page envoyée par un formulaire, ou une partie lancée avec **Jouer en attendant**, n’est jamais rechargée sans ton clic. Test : `python -B scripts/test-serveur-local.py`. Les avertissements de certificat, les réponses HTTP comme une erreur 404, les fenêtres privées et les sessions MCP conservent leur traitement d’origine.
 
 Pour jouer sans attendre une panne, ouvre **Nouvel onglet → Jouer**. Le jeu proposé suit la saison. Les quatre restent disponibles toute l’année. Les flèches déplacent Pouley et P met la partie en pause. Les records sont locaux.
 
