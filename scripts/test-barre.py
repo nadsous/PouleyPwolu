@@ -82,6 +82,15 @@ if (location.search.includes('page=settings')) {
     if (!document.querySelector('.set-none')) return;
     find('perplexity');
     if (!document.querySelector('[data-choice="comet"]')) return;
+    // Le réglage trouvé reste visible dans la page.
+    const hit = document.querySelector('.set-page .hit');
+    if (!hit || getComputedStyle(hit).position === 'absolute') return;
+    // Chaque logo doit rester au centre de sa case.
+    const logos = [...document.querySelectorAll('.set-logo')];
+    if (!logos.length || logos.some(slot => {
+      const box = slot.getBoundingClientRect(), svg = slot.firstElementChild.getBoundingClientRect();
+      return Math.abs(box.left + box.right - svg.left - svg.right) > 1 || Math.abs(box.top + box.bottom - svg.top - svg.bottom) > 1;
+    })) return;
     find('');
     document.querySelector('.view-switch button:last-child').click();
     if (!document.querySelector('.view-code .ln')) return;

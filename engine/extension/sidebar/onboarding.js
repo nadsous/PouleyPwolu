@@ -236,7 +236,7 @@
       ], { duration: dur, easing: 'linear' });
       anim.onfinish = () => t.remove();
       later(sim.timers, () => {
-        const ring = h('i', { class: 'hit', style: { left: hx + 'px', bottom: hy + 'px' } });
+        const ring = h('i', { class: 'ob-hit', style: { left: hx + 'px', bottom: hy + 'px' } });
         world.append(ring);
         ring.addEventListener('animationend', () => ring.remove());
         sim.blocked += 1;
