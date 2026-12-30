@@ -176,6 +176,13 @@ recettes Gecko l’une après l’autre.
 L’effacement porte sur l’adresse exacte, port compris. Les cookies ignorent le port : ceux de
 `localhost` sont communs à tous les serveurs locaux, et la confirmation le rappelle.
 
+### Tester la barre sur un petit écran
+
+`python -B scripts/test-barre-etroite.py [dossier]` mesure la barre à 200, 264 et 380 px, en
+1366 × 768 et en 1920 × 1080 à 150 %, avec des onglets fictifs. Le test vérifie que le domaine
+reste lisible, qu’aucun onglet n’en recouvre un autre, que tous les favoris sont visibles et
+que le menu **…** et les flèches des Nids fonctionnent. Il garde les captures si tu donnes un dossier.
+
 ## Compiler gratuitement sur GitHub
 
 Onglet **Actions** → **moteur-windows** → **Run workflow**, ou pousser un tag

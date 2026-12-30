@@ -178,7 +178,9 @@ body.platform-darwin .side-head { padding-left: 64px; }
 .tool svg { width: 14px; height: 14px; }
 
 /* ───────────── Favoris (grille en haut, comme Arc) */
-.fav-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; min-height: 4px; }
+/* --n : nombre de favoris, au moins 4 (app.js). Ils tiennent sur une rangée tant que chacun
+   garde 36 px ; ensuite ils passent à la ligne, aucun n'est caché. */
+.fav-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(36px, (100% - (var(--n, 4) - 1) * 5px) / var(--n, 4)), 1fr)); gap: 5px; min-height: 4px; }
 .fav-grid:empty { min-height: 0; }
 .fav-grid.drop-target { min-height: 46px; outline: 1.5px dashed var(--space); outline-offset: 2px; border-radius: 12px; }
 .fav {
@@ -206,7 +208,9 @@ body.platform-darwin .side-head { padding-left: 64px; }
 .new-tab:hover { background: var(--elev); color: var(--bright); }
 .new-tab kbd { margin-left: auto; }
 .new-tab .plus { width: 20px; text-align: center; font-size: 17px; }
-.tab-list { display: flex; flex-direction: column; gap: 2px; min-height: 6px; }
+/* flex: none : avec beaucoup d'onglets, la liste défile au lieu de rétrécir (les épinglés
+   passaient sous « Nouvel onglet »). */
+.tab-list { display: flex; flex: none; flex-direction: column; gap: 2px; min-height: 6px; }
 .tab-list.drop-target { outline: 1.5px dashed var(--space); outline-offset: 1px; border-radius: 10px; }
 
 .tab {
@@ -1146,12 +1150,20 @@ body.side-top .egg-name { max-width: 110px; }
 }
 .poulailler-title { font-size: 13.5px; }
 
-/* Barre étroite : le bouclier reste visible, la capture se cache d'abord */
-@container side (max-width: 240px) {
-  .urlbox #btn-float { display: none; }
+/* L'adresse d'abord : sous 410 px, les outils de la page passent dans le menu « … ».
+   La capture, plus utilisée, reste jusqu'à 300 px. Le bouclier reste toujours visible. */
+.urlbox #btn-more { display: none; }
+@container side (max-width: 410px) {
+  .urlbox :is(#btn-hide, #btn-pen, #btn-float, #btn-split) { display: none; }
+  .urlbox #btn-more { display: grid; }
 }
-@container side (max-width: 215px) {
-  .urlbox #btn-shot { display: none; }
+@container side (max-width: 300px) { .urlbox #btn-shot { display: none; } }
+@container side (max-width: 240px) {
+  .urlbox #btn-repo, .urlbox .shield svg { display: none; }
+  .urlbox #btn-more { width: 22px; }
+  .urlbox .shield { min-width: 24px; margin-left: 0; padding: 0 4px; justify-content: center; }
+  .url-main { gap: 4px; padding: 0 2px 0 7px; }
+  .url-text { font-size: 12px; }
 }
 
 /* ═════════════ Barre en haut : zones séparées par des traits ═════════════ */
@@ -1296,7 +1308,6 @@ body.side-top .lists { scroll-behavior: auto; overscroll-behavior-x: contain; }
 }
 .split-ghosts .gh-ic { width: 32px; height: 32px; border-radius: 8px; }
 .split-ghosts .ghost span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@container side (max-width: 262px) { .urlbox #btn-split { display: none; } }
 
 /* ═════════════ Barre en haut : épinglés derrière une seule icône ═════════════ */
 .pinned-btn { display: none; }
@@ -2067,4 +2078,57 @@ body.nid { height: 100vh; background: var(--panel); }
 @keyframes nest-row { from { opacity: 0; transform: translateY(4px); } }
 @keyframes nest-pulse { from { opacity: .45; } to { opacity: 1; } }
 @keyframes nest-eq { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
-@container side (max-width: 205px) { .fav-grid { grid-template-columns: repeat(3, 1fr); } }
+
+/* Le titre « Favoris » replie la rangée. Pendant un glissement, elle revient pour y déposer un onglet. */
+button.side-label { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border-radius: 7px; }
+.side-label > svg { width: 12px; height: 12px; margin-left: auto; opacity: 0; }
+.side-label:is(:hover, :focus-visible, [aria-expanded=false]) > svg { opacity: 0.8; }
+.side-label[aria-expanded=false] > svg { transform: rotate(-90deg); }
+.fav-news { width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+body.favs-folded:not(.side-top):not(.is-dragging) #favorites { display: none; }
+
+/* Barre sur le côté : la flèche du Nid ne prend plus de place. Elle apparaît au survol ou au
+   clavier, pendant que l'icône lui laisse la place. Un trait discret signale le Nid au repos. */
+body:not(.side-top) .nest-slot .fav { padding-inline: 0; }
+body:not(.side-top) .nest-slot .fav::after {
+  content: ''; position: absolute; left: 50%; bottom: 3px; width: 10px; height: 2px; margin-left: -5px;
+  border-radius: 2px; background: color-mix(in srgb, var(--bright) 32%, transparent);
+}
+body:not(.side-top) .nest-trigger { width: 15px; right: 1px; }
+#btn-more svg.ic { stroke-width: 3; }
+@media (hover: hover) {
+  body:not(.side-top) .nest-slot:not(:hover, :focus-within, :has([aria-expanded=true])) .nest-trigger { opacity: 0; }
+}
+body:not(.side-top) .nest-slot:is(:hover, :focus-within, :has([aria-expanded=true])) .fav > :is(.fi, .letter) { transform: translateX(-7px); }
+@media (hover: none) { body:not(.side-top) .nest-slot .fav > :is(.fi, .letter) { transform: translateX(-7px); } }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.side-top) .nest-slot .fav > :is(.fi, .letter) { transition: transform 130ms var(--ease-out); }
+  body:not(.side-top) .nest-trigger { transition: opacity 130ms var(--ease-out); }
+  /* Au clavier, tout de suite. */
+  body:not(.side-top) .nest-slot:has(:focus-visible) :is(.fi, .letter, .nest-trigger) { transition: none; }
+}
+/* Petite tuile : la lune de veille tient dans le coin, sans cacher l'icône. */
+body:not(.side-top) .fav .fav-zz { left: 2px; right: auto; bottom: 2px; width: 10px; height: 10px; background: none; box-shadow: none; }
+body:not(.side-top) .fav .fav-zz svg.ic { width: 9px; height: 9px; }
+@container side (max-width: 300px) {
+  body:not(.side-top) .fav { height: 38px; border-radius: 10px; }
+}
+
+/* Écran peu haut (13 pouces) : la place va aux onglets. */
+@media (max-height: 820px) {
+  body:not(.side-top) #sidebar { gap: 5px; padding-block: 7px 6px; }
+  body:not(.side-top) .urlbox { height: 38px; }
+  body:not(.side-top) .toolbar { padding-bottom: 5px; margin-bottom: 0; }
+  body:not(.side-top) .toolbar .tool { height: 28px; }
+  body:not(.side-top) .side-label { padding-top: 0; }
+  body:not(.side-top) .fav { height: 34px; border-radius: 10px; }
+  /* Deux rangées, et le haut de la suivante pour montrer que ça défile. */
+  body:not(.side-top) .fav-grid { max-height: 86px; overflow-y: auto; scrollbar-width: none; padding-top: 1px; flex: none; }
+  body:not(.side-top) .poulailler-head { margin-top: 2px; padding: 4px 8px 3px; }
+  body:not(.side-top) .poulailler-head + .lists { margin-top: -5px; }
+  body:not(.side-top) .lists { padding-bottom: 5px; }
+  body:not(.side-top) .lists .divider { margin: 1px 4px; padding: 3px 6px; }
+  body:not(.side-top) :is(.tab, .new-tab) { height: 30px; }
+  body:not(.side-top) .side-foot { padding-top: 4px; }
+}
+

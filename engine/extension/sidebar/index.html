@@ -40,6 +40,7 @@
           <button id="btn-float" class="url-act" title="Mettre en superposition : le site flotte au-dessus de tes fenêtres (Ctrl+Maj+P)"></button>
           <button id="btn-repo" class="url-act hidden" title="Dépôt"></button>
           <button id="btn-split" class="url-act" title="Mettre côte à côte : deux sites dans la même fenêtre (Ctrl+Maj+K)"></button>
+          <button id="btn-more" class="url-act" title="Autres outils de la page" aria-label="Autres outils de la page" aria-haspopup="menu"><svg class="ic" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
           <button id="shield" class="shield" title="Bouclier : traqueurs bloqués — ouvrir le rapport (Ctrl+I)">
             <svg viewBox="0 0 24 24" data-i="bouclier"></svg>
             <span id="shield-count">0</span>
@@ -54,7 +55,9 @@
         <div id="ext-bar" class="ext-bar"></div>
       </div>
 
-      <div class="side-label no-drag" id="fav-label">Favoris</div>
+      <button class="side-label no-drag" id="fav-label" aria-expanded="true" aria-controls="favorites">
+        <span id="fav-label-text">Favoris</span><i class="fav-news" hidden></i><svg viewBox="0 0 24 24" data-i="bas"></svg>
+      </button>
       <div id="favorites" class="fav-grid no-drag" data-drop="favorites"></div>
 
       <div class="poulailler-head no-drag">
