@@ -1388,6 +1388,41 @@ function startWindowDrag(win) {
   }
 }
 
+// Transparence de la vraie fenêtre Windows : l'opacity CSS du document pâlissait la page
+// sans laisser voir ce qu'il y a derrière. À 100 %, la fenêtre redevient normale (pas de calque).
+function setWindowAlpha(win, opacity) {
+  const { ctypes } = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs");
+  const user32 = ctypes.open("user32.dll");
+  try {
+    const getLong = user32.declare("GetWindowLongPtrW", ctypes.winapi_abi, ctypes.intptr_t,
+      ctypes.voidptr_t, ctypes.int);
+    const setLong = user32.declare("SetWindowLongPtrW", ctypes.winapi_abi, ctypes.intptr_t,
+      ctypes.voidptr_t, ctypes.int, ctypes.intptr_t);
+    const setLayered = user32.declare("SetLayeredWindowAttributes", ctypes.winapi_abi, ctypes.bool,
+      ctypes.voidptr_t, ctypes.uint32_t, ctypes.uint8_t, ctypes.uint32_t);
+    const redraw = user32.declare("RedrawWindow", ctypes.winapi_abi, ctypes.bool,
+      ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.uint32_t);
+    const GWL_EXSTYLE = -20, WS_EX_LAYERED = 0x80000, LWA_ALPHA = 0x2;
+    const RDW_INVALIDATE = 0x1, RDW_ERASE = 0x4, RDW_ALLCHILDREN = 0x80, RDW_FRAME = 0x400;
+    const hwnd = ctypes.voidptr_t(ctypes.UInt64(hwndOf(win)));
+    const style = Number(getLong(hwnd, GWL_EXSTYLE).toString());
+    // Sans calque, Windows ne repeint pas tout seul : une page immobile resterait noire.
+    const opaque = () => {
+      setLong(hwnd, GWL_EXSTYLE, style & ~WS_EX_LAYERED);
+      redraw(hwnd, null, null, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
+    };
+    if (opacity >= 1) {
+      if (style & WS_EX_LAYERED) opaque();
+      return;
+    }
+    if (!(style & WS_EX_LAYERED)) setLong(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+    // Un calque sans attributs n'est pas dessiné : la fenêtre et son curseur disparaîtraient.
+    if (!setLayered(hwnd, 0, Math.round(opacity * 255), LWA_ALPHA)) opaque();
+  } finally {
+    user32.close();
+  }
+}
+
 // Aperçu multi-écrans (pages/ecrans.js) : trois vrais navigateurs posés sur les cadres de la page.
 // Pas d'iframe : X-Frame-Options et la CSP du site restent intacts.
 let screensOpen = 0;
@@ -1749,7 +1784,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
 
         async setWindowOpacity(windowId, opacity) {
           const win = oneWindow(context, windowId);
-          win.document.documentElement.style.opacity = String(Math.max(0.25, Math.min(1, opacity)));
+          setWindowAlpha(win, Math.max(0.25, Math.min(1, opacity)));
         },
 
         async setWindowMaterial(material) {
