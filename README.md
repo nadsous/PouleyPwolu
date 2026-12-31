@@ -48,9 +48,30 @@ Le partage crée une copie locale en clair accessible aux programmes de ton comp
 | --- | --- |
 | ![Paramètres de veille et mémoire libre](docs/captures/gecko-legerete.png) | ![Glissade sur une erreur DNS avec un Nid Gmail de démonstration et des messages fictifs](docs/captures/gecko-glace.png) |
 
+## Performances et configuration
+
+Il faut Windows 10 ou 11 en 64 bits. PouleyPwolu consomme à peu près autant que Firefox, dont il partage le moteur. Edge reste plus économe.
+
+| Navigateur | Mémoire avec 20 pages ouvertes |
+| --- | --- |
+| Edge 159 | 2,1 Go |
+| Firefox 162 | 3,4 Go |
+| **PouleyPwolu 0.3.6** | **3,5 Go** |
+
+Médiane de trois essais, le 30 décembre 2026, sur un PC de 32 Go. [Méthode et limites](docs/moteur-gecko.md).
+
+| Mémoire du PC | À quoi s’attendre |
+| --- | --- |
+| 2 Go | [Minimum de Firefox en 64 bits](https://www.firefox.com/firefox/system-requirements) : déconseillé |
+| 4 Go | Quelques onglets, avec le mode économe |
+| **8 Go** | **Recommandé** |
+| 16 Go et plus | Confortable avec beaucoup d’onglets |
+
+Ces repères sont des estimations, pas encore vérifiées sur des PC de 4 ou 8 Go. Quand la mémoire manque, les onglets inactifs sont déchargés. Tu as un petit PC ? [Raconte ton essai](https://github.com/nadsous/PouleyPwolu/issues/new/choose).
+
 ## PouleyPwolu, Ardia et Aside
 
-Ce comparatif décrit des usages documentés le 24 décembre 2026. Aucune mesure comparative de vitesse ou de mémoire n’a été réalisée.
+Ce comparatif décrit des usages documentés le 24 décembre 2026. Aucune mesure de vitesse ou de mémoire n’a été réalisée entre ces trois navigateurs.
 
 | Navigateur | Environnement | Comment l’assistant travaille |
 | --- | --- | --- |
@@ -69,6 +90,8 @@ Si PouleyPwolu t’est utile, une étoile sur GitHub aide les autres à le déco
 ## In English
 
 **PouleyPwolu is a privacy-focused Windows x64 browser built on Gecko.** The French interface includes vertical tabs, nested workspaces, split views, Firefox extensions and quiet tracker blocking. Run a project locally with Ollama or share one brief for an hour with Codex or Claude Code through the [MCP server](docs/mcp.en.md). Agent browsing uses a separate profile.
+
+Requires 64-bit Windows 10 or 11; 8 GB of RAM recommended (estimate). With 20 pages open, version 0.3.6 used 3.5 GB, against 3.4 GB for Firefox and 2.1 GB for Edge.
 
 [Download the Windows build](https://github.com/nadsous/PouleyPwolu/releases/latest) · [Start contributing](CONTRIBUTING.md#english) · [File an issue](https://github.com/nadsous/PouleyPwolu/issues/new/choose)
 
