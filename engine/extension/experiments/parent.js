@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
@@ -748,6 +749,21 @@ function fromPost(browser) {
     return !!history.getEntryAtIndex(history.index).postData;
   } catch {
     return true; // dans le doute, l'utilisateur décide
+  }
+}
+
+// Précédent / Suivant d'un onglet. Endormi ou pas encore restauré, son <browser> est
+// paresseux : lire canGoBack le réveillerait. Son historique attend dans SessionStore.
+function historyState(tab) {
+  if (tab.linkedPanel && !tab.hasAttribute("pending")) {
+    const browser = tab.linkedBrowser;
+    return { canGoBack: !!browser.canGoBack, canGoForward: !!browser.canGoForward };
+  }
+  try {
+    const { entries = [], index = entries.length } = JSON.parse(lazy.SessionStore.getTabState(tab));
+    return { canGoBack: index > 1, canGoForward: index < entries.length }; // index commence à 1
+  } catch {
+    return { canGoBack: false, canGoForward: false };
   }
 }
 
@@ -1544,6 +1560,49 @@ this.pouleyPrivate = class extends ExtensionAPI {
           },
         }).api(),
 
+        // chrome.tabs ne donne pas l'historique. Écouteur à part de celui des scènes réseau :
+        // celui-là ignore les changements dans la page (pushState, ancres) et la fenêtre flottante.
+        onHistoryState: new ExtensionCommon.EventManager({
+          context,
+          name: "pouleyPrivate.onHistoryState",
+          register(fire) {
+            let active = true;
+            const sent = new WeakMap(); // <browser> -> dernier état envoyé
+            const send = (browser) => {
+              // Ce moteur n'a plus browser.ownerGlobal.
+              const tab = active && browser.ownerDocument?.defaultView?.gBrowser?.getTabForBrowser(browser);
+              if (!tab || tab.closing) return;
+              const { canGoBack, canGoForward } = historyState(tab);
+              const key = `${canGoBack},${canGoForward}`;
+              if (sent.get(browser) === key) return;
+              sent.set(browser, key);
+              const id = tabManager.getWrapper(tab)?.id;
+              if (id != null) fire.async(id, canGoBack, canGoForward);
+            };
+            // L'index de l'historique peut suivre l'adresse d'un tour : relu au tour suivant
+            // et en fin de chargement. Une valeur inchangée n'est pas renvoyée.
+            const check = (browser) => { send(browser); lazy.setTimeout(() => send(browser), 0); };
+            const { STATE_STOP, STATE_IS_WINDOW } = Ci.nsIWebProgressListener;
+            const progress = {
+              onLocationChange: (browser) => check(browser),
+              onStateChange(browser, webProgress, request, flags) {
+                if (webProgress.isTopLevel && flags & STATE_STOP && flags & STATE_IS_WINDOW) check(browser);
+              },
+            };
+            // Toutes les fenêtres, flottante comprise ; pas les privées, absentes de la barre.
+            const watch = (win) => {
+              if (!lazy.PrivateBrowsingUtils.isWindowPrivate(win)) win.gBrowser?.addTabsProgressListener(progress);
+            };
+            for (const win of browserWindows()) if (win.gBrowserInit?.delayedStartupFinished) watch(win);
+            Services.obs.addObserver(watch, "browser-delayed-startup-finished");
+            return () => {
+              active = false;
+              Services.obs.removeObserver(watch, "browser-delayed-startup-finished");
+              for (const win of browserWindows()) win.gBrowser?.removeTabsProgressListener(progress);
+            };
+          },
+        }).api(),
+
         async toggleAssistant(windowId, url) {
           const win = oneWindow(context, windowId);
           if (!win.document.documentElement.hasAttribute("pouley-bar") || lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return false;
@@ -1818,6 +1877,10 @@ this.pouleyPrivate = class extends ExtensionAPI {
           return !!browser && !tab.selected && !tab.pinned && !tab.closing && !tab.undiscardable &&
             !tab.splitview && !tab.pictureinpicture && !tab.soundPlaying && !tab.hasAttribute("sharing") &&
             !tab.hasAttribute("busy") && !browser.browsingContext?.currentWindowGlobal?.hasActivePeerConnections?.();
+        },
+
+        async getHistoryState(tabId) {
+          return historyState(tabManager.get(tabId).nativeTab);
         },
 
         async getMemoryInfo() {

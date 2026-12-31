@@ -62,7 +62,10 @@
     if (info.favicon) { fav.src = info.favicon; fav.hidden = false; $('logo').hidden = true; }
     else { fav.hidden = true; $('logo').hidden = false; }
     if (typeof info.opacity === 'number') setOpacity(info.opacity);
+    // Bouton qu'on vient d'utiliser désactivé : le focus passe à Recharger, pas à <body>.
+    const held = document.hasFocus() && document.activeElement === $('back');
     $('back').disabled = !info.canGoBack;
+    if (held && $('back').disabled) $('reload').focus({ preventScroll: true });
   }
   $('fav').onerror = () => { $('fav').hidden = true; $('logo').hidden = false; };
   // Titre et adresse suivent la page affichée dans la fenêtre.
@@ -72,6 +75,10 @@
   // La petite barre sert de barre de titre : on indique au navigateur ses zones sans
   // bouton (titre compris) ; il y pose de vraies zones de déplacement Windows.
   const P = (globalThis.browser && browser.pouleyPrivate) || chrome.pouleyPrivate;
+  // L'historique change aussi sans tabs.onUpdated (iframe, pushState à la même adresse).
+  P?.onHistoryState?.addListener((id) => {
+    chrome.tabs.get(id).then((tab) => { if (tab.windowId === win.id) cmd('info').then(show); }, () => {});
+  });
   const bar = document.querySelector('.bar');
   function regions() {
     const b = bar.getBoundingClientRect();
