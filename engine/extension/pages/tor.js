@@ -29,9 +29,10 @@ function showWay() {
   $('bridge-error').textContent = '';
   $('custom').removeAttribute('aria-invalid');
 }
+let touched = false;
 async function loadWay() {
   const saved = await P?.getTorBridges?.().catch(() => null);
-  if (!saved) return;
+  if (!saved || touched) return; // un choix déjà fait à l'écran l'emporte
   document.querySelector(`[name=way][value=${saved.mode}]`).checked = true;
   $('custom').value = saved.custom;
   $('bridges').open = saved.mode !== 'direct';
@@ -81,6 +82,6 @@ async function open() {
 
 $('go').addEventListener('click', open);
 $('stop').addEventListener('click', () => { $('bridges').open = true; P.stopTor(); });
-$('bridges').addEventListener('change', showWay);
+$('bridges').addEventListener('change', () => { touched = true; showWay(); });
 const ready = loadWay();
 if (new URLSearchParams(location.search).get('auto') === '1') ready.then(open);
