@@ -46,18 +46,28 @@ async function runAction(id, rect) {
 // Onglet flottant : l'onglet part dans une petite fenêtre toujours au premier plan
 // (déplacé, pas rechargé : une vidéo continue de jouer).
 
+const FLOATS_MAX = 2;
+const floats = () => [...runtime.entries()].filter(([, rt]) => rt.floatWindowId != null);
+const siteOfTab = (recId) => { try { return new URL(findTab(recId).rec.url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
 async function floatTab(recId) {
   const rt = await ensureView(recId);
   if (!rt || rt.chromeId == null) return;
-  if (rt.floating) return dockTab(recId, true);
+  if (rt.floating) {
+    // La fenêtre laisse passer les clics : ce geste la rend d'abord cliquable.
+    if (rt.float?.through) return setFloat(recId, { through: false });
+    return dockTab(recId, true);
+  }
+  if (floats().length >= FLOATS_MAX) return sendUi('toast', { text: 'Deux superpositions au plus. Ramène-en une dans le navigateur d’abord.' });
   if (snapshotExtra.split && [snapshotExtra.split.a, snapshotExtra.split.b, snapshotExtra.split.c].includes(recId)) await endSplit();
   const main = await chrome.windows.get(await mainWindow()).catch(() => null);
-  const w = 520;
-  const h = 340;
+  const w = 560;
+  const h = 370;
   const left = main ? main.left + main.width - w - 24 : undefined;
-  const top = main ? main.top + main.height - h - 24 : undefined;
+  const top = main ? main.top + main.height - h - 24 - floats().length * 60 : undefined;
+  const known = (store.state.floatSites || {})[siteOfTab(recId)];
   rt.floating = true;
-  rt.floatOpacity = 1;
+  rt.float = { opacity: known?.opacity ?? 1, quiet: !!S().floatQuiet, through: false, simple: false };
   // Une fenêtre PouleyPwolu sans barre latérale : juste la page, sous la petite barre
   // de la superposition (pages/flottant.html), comme dans la version Electron.
   floatWindows.pending += 1;
@@ -69,8 +79,10 @@ async function floatTab(recId) {
   // Chromium garde la taille de la fenêtre d'origine pour un onglet déplacé : on la réduit.
   await chrome.windows.update(win.id, { width: w, height: h, left, top }).catch(() => {});
   if (P) {
+    await P.float(win.id, 'open').catch(() => {});
+    if (known?.rect) await P.float(win.id, 'place', { rect: known.rect }).catch(() => {});
     await P.setTopBar(win.id, true, 36, 'pages/flottant.html').catch(() => {});
-    await P.setAlwaysOnTop(win.id, true).catch(() => {});
+    await setFloat(recId, {});
   }
   // La barre affiche un autre onglet du poulailler.
   if (current() === recId) {
@@ -81,25 +93,64 @@ async function floatTab(recId) {
   scheduleBroadcast();
 }
 
+// Taille, place et transparence, retenues pour chaque site (cinquante au plus).
+async function rememberFloat(recId) {
+  const rt = runtime.get(recId);
+  const site = siteOfTab(recId);
+  if (!site || rt?.floatWindowId == null || findTab(recId).rec.ephemeral) return;
+  const state = await P.float(rt.floatWindowId, 'rect').catch(() => null);
+  if (!state) return;
+  const { [site]: old, ...rest } = store.state.floatSites || {};
+  store.state.floatSites = Object.fromEntries([[site, { rect: state.rect, opacity: rt.float.opacity }], ...Object.entries(rest)].slice(0, 50));
+  store.save();
+}
+
+async function setFloat(recId, patch) {
+  const rt = runtime.get(recId);
+  if (!rt?.float || rt.floatWindowId == null) return;
+  Object.assign(rt.float, patch);
+  // « Se faire oublier » n'aurait aucun effet sur une fenêtre opaque.
+  if (patch.quiet && rt.float.opacity > 0.9) rt.float.opacity = 0.4;
+  const { opacity, quiet, through } = rt.float;
+  await P.float(rt.floatWindowId, 'set', { opacity, quiet, through }).catch(() => {});
+  chrome.runtime.sendMessage({ type: 'float.changed', windowId: rt.floatWindowId }).catch(() => {});
+  scheduleBroadcast();
+}
+
 async function dockTab(recId, show) {
   const rt = runtime.get(recId);
   if (!rt || !rt.floating) return;
+  await rememberFloat(recId);
+  if (rt.float?.simple) await simpleView(recId);
   const windowId = await mainWindow();
   rt.floating = false;
   rt.floatWindowId = null;
+  rt.float = null;
   await chrome.tabs.move(rt.chromeId, { windowId, index: -1 }).catch(() => {});
   if (show) activateTab(recId);
   scheduleBroadcast();
 }
 
+async function simpleView(recId) {
+  const rt = runtime.get(recId);
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: rt.chromeId }, files: ['lib/article.js', 'content/simple.js'] }).catch(() => []);
+  if (!r || r.result === 'none') return sendUi('toast', { text: 'Aucun article ni vidéo trouvé sur cette page.' });
+  if (rt.float) rt.float.simple = r.result === 'on';
+}
+
 chrome.windows.onRemoved.addListener((windowId) => {
   floatWindows.ids.delete(windowId);
-  for (const rt of runtime.values()) if (rt.floatWindowId === windowId) { rt.floating = false; rt.floatWindowId = null; scheduleBroadcast(); }
+  for (const rt of runtime.values()) if (rt.floatWindowId === windowId) { rt.floating = false; rt.floatWindowId = null; rt.float = null; scheduleBroadcast(); }
+});
+// Une nouvelle page n'a plus la feuille de la vue simplifiée.
+chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+  const rt = !frameId && runtime.get(byChrome.get(tabId));
+  if (rt?.float) rt.float.simple = false;
 });
 
 // Petite barre de la fenêtre flottante (pages/flottant.html).
 async function floatCommand({ windowId, name, arg }) {
-  const entry = [...runtime.entries()].find(([, rt]) => rt.floatWindowId === windowId);
+  const entry = floats().find(([, rt]) => rt.floatWindowId === windowId);
   if (!entry) return null;
   const [recId, rt] = entry;
   const f = findTab(recId);
@@ -110,17 +161,20 @@ async function floatCommand({ windowId, name, arg }) {
       const nav = tab && P ? await P.getHistoryState(tab.id).catch(() => null) : null;
       return f && {
         title: f.rec.title || f.rec.url, url: f.rec.url, favicon: (tab && tab.favIconUrl) || f.rec.favicon || null,
-        opacity: rt.floatOpacity ?? 1, canGoBack: nav ? nav.canGoBack : !!rt.canGoBack,
+        ...rt.float, canGoBack: nav ? nav.canGoBack : !!rt.canGoBack,
       };
     }
     case 'opacity':
-      rt.floatOpacity = Math.max(0.25, Math.min(1, Number(arg) || 1));
-      if (P) await P.setWindowOpacity(windowId, rt.floatOpacity).catch(() => {});
-      return null;
+      await setFloat(recId, { opacity: Math.max(0.25, Math.min(1, Number(arg) || 1)) });
+      return rememberFloat(recId);
     // Opacité temporaire (survol des boutons de la barre) : la valeur choisie reste enregistrée.
-    case 'peek':
-      if (P) await P.setWindowOpacity(windowId, arg ? 1 : (rt.floatOpacity ?? 1)).catch(() => {});
-      return null;
+    case 'peek': return P.float(windowId, 'set', { peek: !!arg }).catch(() => null);
+    case 'quiet':
+      store.state.settings.floatQuiet = !rt.float.quiet;
+      return setFloat(recId, { quiet: !rt.float.quiet });
+    case 'through': return setFloat(recId, { through: !rt.float.through });
+    case 'simple': return simpleView(recId);
+    case 'size': return P.float(windowId, 'size', { name: String(arg) }).then(() => rememberFloat(recId));
     case 'back': if (rt.chromeId != null) await chrome.tabs.goBack(rt.chromeId).catch(() => {}); return null;
     case 'reload': if (rt.chromeId != null) await chrome.tabs.reload(rt.chromeId).catch(() => {}); return null;
     // Fermer la superposition : l'onglet revient dans le navigateur (comme Electron).
@@ -381,10 +435,22 @@ Object.assign(commands, {
   },
   'ext.panelRefresh': refreshPanel,
   'ext.panelClose': async () => { if (P) await P.closeExtensionPanel(await mainWindow()).catch(() => {}); return refreshPanel(); },
-  'tab.float': (id) => floatTab(id || current()),
+  // Une fenêtre qui laisse passer les clics ne peut pas être cliquée : le raccourci la reprend.
+  'tab.float': (id) => {
+    const lost = !id && floats().find(([, rt]) => rt.float?.through);
+    return lost ? setFloat(lost[0], { through: false }) : floatTab(id || current());
+  },
+  'tab.floatMoved': async () => { for (const [id] of floats()) await rememberFloat(id); },
+  'tab.floatDock': async () => {
+    const w = await chrome.windows.getLastFocused().catch(() => null);
+    const [id, rt] = floats().find(([, x]) => x.floatWindowId === w?.id) || [];
+    if (!id) return;
+    return rt.float.through ? setFloat(id, { through: false }) : floatCommand({ windowId: w.id, name: 'dock' });
+  },
   'tab.dock': (id) => dockTab(id || current(), true),
   'tab.focusFloat': (id) => {
     const rt = runtime.get(id || current());
+    if (rt?.float?.through) setFloat(id || current(), { through: false });
     if (rt && rt.floatWindowId != null) chrome.windows.update(rt.floatWindowId, { focused: true, state: 'normal' }).catch(() => {});
   },
   'split.start': (a) => startSplit(a),

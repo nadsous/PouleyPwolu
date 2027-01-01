@@ -15,6 +15,14 @@
 
   $('back').onclick = () => cmd('back');
   $('reload').onclick = () => cmd('reload');
+  for (const [id, icon] of [['quiet', 'fantome'], ['through', 'selection'], ['simple', 'page'], ['size', 'superposition']]) $(id).innerHTML = I.svg(icon);
+  for (const id of ['quiet', 'through', 'simple']) $(id).onclick = async () => { await cmd(id); show(await cmd('info')); };
+  // Petite, moyenne, moitié d'écran : un seul bouton, qui annonce la taille suivante.
+  const SIZES = [['petite', 'petite'], ['moyenne', 'moyenne'], ['moitie', 'moitié d’écran']];
+  let size = 1;
+  const nextSize = () => { $('size').title = 'Taille suivante : ' + SIZES[(size + 1) % 3][1]; $('size').setAttribute('aria-label', $('size').title); };
+  $('size').onclick = () => { size = (size + 1) % 3; cmd('size', SIZES[size][0]); nextSize(); };
+  nextSize();
   $('dock').onclick = () => cmd('dock');
   $('close').onclick = () => cmd('close');
   const opacity = $('opacity');
@@ -55,7 +63,8 @@
 
   function show(info) {
     if (!info) return;
-    $('title').textContent = info.title || info.url;
+    for (const id of ['quiet', 'through', 'simple']) $(id).setAttribute('aria-pressed', String(!!info[id]));
+    $('title').textContent = info.through ? 'Clics au travers · Ctrl+Maj+P pour reprendre' : info.title || info.url;
     $('title').title = info.url;
     document.title = (info.title || 'Superposition') + ' — PouleyPwolu';
     const fav = $('fav');
@@ -79,6 +88,7 @@
   P?.onHistoryState?.addListener((id) => {
     chrome.tabs.get(id).then((tab) => { if (tab.windowId === win.id) cmd('info').then(show); }, () => {});
   });
+  chrome.runtime.onMessage.addListener((msg) => { if (msg?.type === 'float.changed' && msg.windowId === win.id) cmd('info').then(show); });
   const bar = document.querySelector('.bar');
   function regions() {
     const b = bar.getBoundingClientRect();

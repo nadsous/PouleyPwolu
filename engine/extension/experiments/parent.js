@@ -529,10 +529,16 @@ function installCommands(win) {
     gBrowser.selectedBrowser.focus();
   };
   win.addEventListener("command", event => {
-    if (!root.hasAttribute("pouley-bar")) return;
     const id = event.target.id;
     const key = event.sourceEvent?.target?.id;
     let action;
+    // Ctrl+Maj+P : la superposition, pas la fenêtre privée de Firefox (elle reste dans son menu).
+    if (id === "Tools:PrivateBrowsing" && key === "key_privatebrowsing" && !lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return send(root.hasAttribute("pouley-float") ? "float-dock" : "float");
+    }
+    if (!root.hasAttribute("pouley-bar")) return;
     if (id === "cmd_newNavigatorTab") action = () => page("newtab");
     else if (id === "key_gotoHistory") action = () => page("historique");
     else if (id === "Tools:Downloads") action = () => page("telechargements");
@@ -1365,6 +1371,11 @@ function setDragRegions(win, rects, where) {
       zone.style.top = `${Math.round(base.y + r.y)}px`;
       zone.style.width = `${Math.round(r.width)}px`;
       zone.style.height = `${Math.round(r.height)}px`;
+      // Superposition : déplacée ici, pour qu'elle se range dans un coin quand on la lâche.
+      if (floats.has(win)) {
+        zone.style.setProperty("-moz-window-dragging", "no-drag");
+        zone.addEventListener("mousedown", (e) => { if (e.button === 0) { e.preventDefault(); floating(win).startDrag(); } });
+      }
       bar.parentNode.appendChild(zone);
     }
     return;
@@ -1404,39 +1415,29 @@ function startWindowDrag(win) {
   }
 }
 
-// Transparence de la vraie fenêtre Windows : l'opacity CSS du document pâlissait la page
-// sans laisser voir ce qu'il y a derrière. À 100 %, la fenêtre redevient normale (pas de calque).
-function setWindowAlpha(win, opacity) {
-  const { ctypes } = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs");
-  const user32 = ctypes.open("user32.dll");
-  try {
-    const getLong = user32.declare("GetWindowLongPtrW", ctypes.winapi_abi, ctypes.intptr_t,
-      ctypes.voidptr_t, ctypes.int);
-    const setLong = user32.declare("SetWindowLongPtrW", ctypes.winapi_abi, ctypes.intptr_t,
-      ctypes.voidptr_t, ctypes.int, ctypes.intptr_t);
-    const setLayered = user32.declare("SetLayeredWindowAttributes", ctypes.winapi_abi, ctypes.bool,
-      ctypes.voidptr_t, ctypes.uint32_t, ctypes.uint8_t, ctypes.uint32_t);
-    const redraw = user32.declare("RedrawWindow", ctypes.winapi_abi, ctypes.bool,
-      ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.uint32_t);
-    const GWL_EXSTYLE = -20, WS_EX_LAYERED = 0x80000, LWA_ALPHA = 0x2;
-    const RDW_INVALIDATE = 0x1, RDW_ERASE = 0x4, RDW_ALLCHILDREN = 0x80, RDW_FRAME = 0x400;
-    const hwnd = ctypes.voidptr_t(ctypes.UInt64(hwndOf(win)));
-    const style = Number(getLong(hwnd, GWL_EXSTYLE).toString());
-    // Sans calque, Windows ne repeint pas tout seul : une page immobile resterait noire.
-    const opaque = () => {
-      setLong(hwnd, GWL_EXSTYLE, style & ~WS_EX_LAYERED);
-      redraw(hwnd, null, null, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
-    };
-    if (opacity >= 1) {
-      if (style & WS_EX_LAYERED) opaque();
-      return;
-    }
-    if (!(style & WS_EX_LAYERED)) setLong(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
-    // Un calque sans attributs n'est pas dessiné : la fenêtre et son curseur disparaîtraient.
-    if (!setLayered(hwnd, 0, Math.round(opacity * 255), LWA_ALPHA)) opaque();
-  } finally {
-    user32.close();
+// Fenêtre en superposition (experiments/flottante.sys.mjs). Une par fenêtre, créée à la demande.
+const floats = new WeakMap();
+function floating(win) {
+  if (!floats.has(win)) {
+    const { Flottante } = ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/flottante.sys.mjs");
+    floats.set(win, new Flottante(win, hwndOf(win), () => Services.obs.notifyObservers(win, COMMAND_TOPIC, "float-moved")));
   }
+  return floats.get(win);
+}
+
+// Après un redémarrage, Firefox rouvre la superposition comme une fenêtre ordinaire : ses
+// onglets reviennent dans le navigateur.
+const FLOAT_MARK = "pouley-superposition";
+function adoptLostFloat(win, tries = 20) {
+  if (win.closed || floats.has(win) || !lazy.SessionStore.getCustomWindowValue(win, FLOAT_MARK)) return;
+  const home = browserWindows().find((w) => w !== win && !lazy.PrivateBrowsingUtils.isWindowPrivate(w) &&
+    !floats.has(w) && !lazy.SessionStore.getCustomWindowValue(w, FLOAT_MARK));
+  if (!home) {
+    if (tries) lazy.setTimeout(() => adoptLostFloat(win, tries - 1), 500);
+    else lazy.SessionStore.deleteCustomWindowValue(win, FLOAT_MARK);
+    return;
+  }
+  for (const tab of [...win.gBrowser.tabs]) home.gBrowser.adoptTab(tab, { tabIndex: home.gBrowser.tabs.length });
 }
 
 // Aperçu multi-écrans (pages/ecrans.js) : trois vrais navigateurs posés sur les cadres de la page.
@@ -1545,6 +1546,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
       observe(subject, topic) {
         if (topic !== "browser-delayed-startup-finished") return;
         prepareWindow(subject);
+        if (topic === "browser-delayed-startup-finished") lazy.setTimeout(() => adoptLostFloat(subject), 1500);
       },
     };
 
@@ -1834,16 +1836,16 @@ this.pouleyPrivate = class extends ExtensionAPI {
           win.gBrowser.selectedBrowser.focus();
         },
 
-        async setAlwaysOnTop(windowId, on) {
+        // Superposition : open, set { opacity, quiet, through, peek }, place, size, rect.
+        async float(windowId, task, data = {}) {
           const win = oneWindow(context, windowId);
-          win.document.documentElement.setAttribute("zlevel", on ? "top" : "normal");
-          const xulWin = win.docShell.treeOwner.QueryInterface(Ci.nsIInterfaceRequestor).getInterface(Ci.nsIAppWindow);
-          xulWin.zLevel = on ? Ci.nsIAppWindow.highestZ : Ci.nsIAppWindow.normalZ;
-        },
-
-        async setWindowOpacity(windowId, opacity) {
-          const win = oneWindow(context, windowId);
-          setWindowAlpha(win, Math.max(0.25, Math.min(1, opacity)));
+          if (task !== "open" && !floats.has(win)) return null;
+          const f = floating(win);
+          if (task === "open") lazy.SessionStore.setCustomWindowValue(win, FLOAT_MARK, "1");
+          if (task === "set") f.set(data);
+          if (task === "place") f.place(data.rect);
+          if (task === "size") f.size(data.name);
+          return { rect: f.rect(), through: f.through };
         },
 
         async setWindowMaterial(material) {

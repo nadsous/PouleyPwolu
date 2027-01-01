@@ -133,24 +133,10 @@
         "async": true,
         "parameters": [{ "name": "windowId", "type": "integer" }]
       },
-      {
-        "name": "setAlwaysOnTop",
-        "type": "function",
-        "async": true,
-        "parameters": [
-          { "name": "windowId", "type": "integer" },
-          { "name": "on", "type": "boolean" }
-        ]
-      },
-      {
-        "name": "setWindowOpacity",
-        "type": "function",
-        "async": true,
-        "parameters": [
-          { "name": "windowId", "type": "integer" },
-          { "name": "opacity", "type": "number" }
-        ]
-      },
+      { "name": "float", "type": "function", "async": true, "parameters": [
+        { "name": "windowId", "type": "integer" }, { "name": "task", "type": "string", "enum": ["open", "set", "place", "size", "rect"] },
+        { "name": "data", "type": "object", "additionalProperties": { "type": "any" }, "optional": true, "default": {} }
+      ] },
       {
         "name": "setWindowMaterial",
         "type": "function",
