@@ -39,4 +39,6 @@ export async function usageOf(service) {
   const r = await call(service.id, service.usage.call);
   return { used: dig(r, service.usage.used), total: dig(r, service.usage.total) };
 }
+// Où en est un service, en deux ou trois mots.
+export const stateOf = (s) => (s.builtin ? 'Toujours prêt' : s.ready ? (s.local ? 'Sur ton PC' : 'Prêt') : !s.address ? 'Adresse à ajouter' : 'Clé à ajouter');
 export const number = (n) => Math.round(n).toLocaleString('fr-FR');

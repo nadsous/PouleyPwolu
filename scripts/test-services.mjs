@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { amount, answerOf, explain, fill, isLocal, month } from '../engine/extension/experiments/services-outils.sys.mjs';
 
+const brands = createRequire(import.meta.url)('../engine/extension/lib/brand-logos.js');
 const dir = new URL('../engine/extension/data/services/', import.meta.url);
 const read = (name) => JSON.parse(fs.readFileSync(new URL(name, dir), 'utf8'));
 
@@ -13,6 +15,7 @@ test('chaque service est décrit en entier, le gratuit en premier', () => {
   for (const id of ids) {
     const s = read(id + '.json');
     assert.ok(s.label && s.about && s.uses.length, id);
+    assert.ok(s.logo ? brands.LOGOS[s.logo] : s.icon, id + ' : logo ou icône');
     if (s.builtin) continue;
     assert.ok(s.calls.test && (s.address || s.example), id);
     if (s.address) assert.ok(s.address.startsWith('https://') || isLocal(s.address), id);

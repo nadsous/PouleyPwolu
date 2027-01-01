@@ -1158,14 +1158,14 @@
       case 'ia': return [
         { type: 'choice', set: 'ai', name: 'questions_rapides', label: 'Assistant par défaut', help: 'Ctrl+E ouvre le panneau. Depuis la barre de recherche, Maj+Entrée envoie ta question au service sélectionné dans un nouvel onglet.',
           options: Object.fromEntries(Object.entries(AI_PROVIDERS).map(([k, v]) => [k, opt(k, v.label, 'par ' + v.by, { logo: true })])) },
+        chromium ? { type: 'services', name: 'services', label: 'Services d’IA', help: 'Pour les voix, les explications et les fiches. Tout marche déjà sans compte ; ElevenLabs, Ollama ou un autre serveur s’ajoutent si tu veux.' } : null,
         { type: 'actions', help: 'Pour changer de service le temps d’une recherche, commence par !p, !gpt, !brave ou !google. Par exemple, tape « !p comment fonctionne Gecko ? ».', items: [
-          chromium ? { label: 'Services d’IA : voix, modèles, clés', cmd: 'services', run: () => api.cmd('services.open') } : null,
           { label: 'Projets IA', cmd: 'projets', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
           { label: 'Journal des accès', cmd: 'acces', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
           { label: 'Ouvrir le panneau IA', cmd: 'ia', run: () => api.cmd('ai.toggle') },
           { label: 'Ouvrir dans un onglet', cmd: 'ia-onglet', run: () => api.cmd('ai.ask', '') },
-        ].filter(Boolean) },
-      ];
+        ] },
+      ].filter(Boolean);
       case 'recherche': return [
         { type: 'choice', set: 'browserLanguage', name: 'langue', label: 'Langue du navigateur',
           help: 'Langue des menus du navigateur, et langue demandée aux sites : Google, YouTube ou Wikipédia répondent dans cette langue.',
@@ -1455,6 +1455,27 @@
     return box;
   }
 
+  // Cartes des services (data/services) : logo, nom, état. L'état est relu à chaque retour ici.
+  let aiServices = [];
+  function serviceCards() {
+    const box = h('div', { class: 'set-cards pairs' });
+    const draw = () => box.replaceChildren(...aiServices.map((s) => h('button', { class: 'set-card', 'data-service': s.id, onclick: () => api.cmd('services.open', s.id) },
+      h('span', { class: 'logo-slot set-logo' }), h('span', null, h('b', null, s.label), h('small', null, s.state)))));
+    const fill = () => { draw(); box.querySelectorAll('.set-logo').forEach((e, i) => { e.innerHTML = B.svg(aiServices[i].logo) || I.svg(aiServices[i].icon || 'ia'); }); };
+    const load = async () => {
+      const { ask, stateOf } = await import('../lib/services.js');
+      const next = (await ask('list')).services.map((s) => ({ id: s.id, label: s.label, logo: s.logo, icon: s.icon, state: stateOf(s) }));
+      if (JSON.stringify(next) === JSON.stringify(aiServices) && box.children.length) return;
+      aiServices = next;
+      fill();
+    };
+    const again = () => { if (!box.isConnected) removeEventListener('focus', again); else if (!document.hidden) load().catch(() => {}); };
+    addEventListener('focus', again);
+    fill();
+    load().catch((err) => console.warn('[services]', err));
+    return box;
+  }
+
   // ── Rendu « Simple » : lisible par tout le monde
   function simpleItem(it) {
     const st = S();
@@ -1485,6 +1506,8 @@
       }
       case 'info':
         return head(h('span', { class: 'set-badge' }, it.value));
+      case 'services':
+        return h('div', { class: 'set-block' }, h('div', { class: 'set-txt' }, h('b', null, it.label), h('p', null, it.help)), serviceCards());
       case 'actions':
         return h('div', { class: 'set-block' }, it.help ? h('p', { class: 'set-help' }, it.help) : null,
           h('div', { class: 'set-actions' }, ...it.items.map((a) => h('button', { class: 'btn' + (a.danger ? ' danger' : ' nads'), onclick: a.run }, a.label))));
@@ -1653,6 +1676,10 @@
         continue;
       }
       if (value) { lines.push({ name: it.name, value, comment: it.label }); continue; }
+      if (it.type === 'services') {
+        lines.push({ raw: h('span', { class: 'tk-cmd' }, tk('pn', '$ '), tk('fn', 'pouley'), ' ', tk('st', 'services'), '  ', h('button', { class: 'tk-lens', onclick: () => api.cmd('services.open') }, '▶ Exécuter')) });
+        continue;
+      }
       if (it.type === 'actions') {
         lines.push({ blank: true });
         for (const a of it.items) {

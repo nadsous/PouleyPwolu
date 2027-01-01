@@ -1,5 +1,6 @@
 {
   "label": "ElevenLabs",
+  "logo": "elevenlabs",
   "about": "Des voix très naturelles, avec ton compte. L’offre gratuite donne des crédits chaque mois.",
   "uses": ["voix"],
   "address": "https://api.elevenlabs.io",

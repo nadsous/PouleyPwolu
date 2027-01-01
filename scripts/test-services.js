@@ -14,6 +14,13 @@ const dialog = async (accept) => {
   return text;
 };
 
+// Paramètres : une carte par service, avec son logo et son état.
+await t.load(t.extension().baseURI.resolve('sidebar/index.html?page=settings'));
+await t.until('Cartes des services', () => t.page(() => document.querySelectorAll('[data-service] svg').length === 4));
+t.ok(await t.page(() => document.querySelector('[data-service="elevenlabs"] svg.brand') && document.querySelector('[data-service="elevenlabs"] small').textContent === 'Clé à ajouter'), 'Carte ElevenLabs');
+await t.shot('parametres');
+await t.page(() => document.querySelector('[data-service="elevenlabs"]').click());
+await t.until('Bon service', () => t.main().currentURI.spec.endsWith('services.html#elevenlabs') && t.page(() => document.querySelector('.asked')?.dataset.id === 'elevenlabs'));
 // La page, sans aucune clé : tout marche déjà.
 await t.cmd('services.open');
 await t.until('Page des services', () => t.main().currentURI.spec.includes('services.html') && t.page(() => document.documentElement.dataset.ready === '1'));

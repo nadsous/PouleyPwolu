@@ -5,6 +5,7 @@ Un service est décrit par un fichier `engine/extension/data/services/<nom>.json
 | Champ | Rôle |
 | --- | --- |
 | `label`, `about`, `site` | Nom, une phrase d'explication, page où obtenir une clé |
+| `logo` ou `icon` | Logo de `scripts/make-brand-logos.js`, sinon une icône de `lib/icons.js` |
 | `uses` | `voix`, `texte` (`traduction` : réservé au moteur de Firefox) |
 | `address` | Adresse du service, sans `/` final. Vide avec `example` : l'utilisateur la donne |
 | `key` | `header`, `prefix` facultatif, `optional`, `help`. Absent : pas de clé |

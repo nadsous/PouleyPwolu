@@ -1,5 +1,5 @@
 // Paramètres › Services d'IA. Les clés partent dans le navigateur et n'en reviennent jamais.
-import { ask, call, listOf, usageOf, why, number } from '../lib/services.js';
+import { ask, call, listOf, usageOf, why, stateOf, number } from '../lib/services.js';
 
 const USES = { voix: 'Voix', texte: 'Texte', traduction: 'Traduction' };
 const $ = (s, root = document) => root.querySelector(s);
@@ -39,7 +39,7 @@ function paint(s) {
   const card = cards.get(s.id);
   const show = (sel, on) => { $(sel, card).hidden = !on; };
   const st = $('.state', card);
-  st.textContent = s.builtin ? 'Toujours prêt' : s.ready ? (s.local ? 'Sur ton PC' : 'Prêt') : !s.address ? 'Adresse à ajouter' : 'Clé à ajouter';
+  st.textContent = stateOf(s);
   st.classList.toggle('on', s.ready && (s.builtin || !s.local || tested.has(s.id)));
   show('.address', 'example' in s);
   show('.key', s.key && !s.hasKey && s.address && !state.automated && !(s.key.optional && s.local && s.ready && !s.address));
@@ -111,6 +111,7 @@ for (const s of state.services) {
   card.dataset.id = s.id;
   cards.set(s.id, card);
   const now = () => state.services.find((x) => x.id === s.id);
+  $('.logo', card).innerHTML = PouleyBrands.svg(s.logo) || PouleyIcons.svg(s.icon || 'ia');
   $('h2', card).textContent = s.label;
   $('.about', card).textContent = s.about;
   $('.uses', card).append(...s.uses.map((u) => Object.assign(document.createElement('i'), { textContent: USES[u] })));
@@ -135,4 +136,7 @@ for (const s of state.services) {
   paint(s);
 }
 defaults();
+// Ouverte depuis une carte des Paramètres : on arrive sur le bon service.
+const asked = cards.get(location.hash.slice(1));
+if (asked) { asked.classList.add('asked'); asked.scrollIntoView({ block: 'center' }); }
 document.documentElement.dataset.ready = '1';

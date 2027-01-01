@@ -20,7 +20,7 @@
   </main>
   <template id="card">
     <article>
-      <header><h2></h2><span class="uses"></span><span class="state"></span></header>
+      <header><span class="logo"></span><h2></h2><span class="uses"></span><span class="state"></span></header>
       <p class="about"></p>
       <form class="address" hidden><label>Adresse <input type="url" autocomplete="off" spellcheck="false"></label><button class="btn sm">Enregistrer</button></form>
       <form class="key" hidden><label>Clé <input type="password" autocomplete="off" spellcheck="false"></label><button class="btn sm">Enregistrer</button><a class="get" hidden>Obtenir une clé</a><p class="help"></p></form>
@@ -35,6 +35,8 @@
       <footer><button class="btn sm test">Tester</button><span class="result" role="status"></span><button class="link agreed" hidden>Retirer mon accord</button></footer>
     </article>
   </template>
+  <script src="../lib/icons.js"></script>
+  <script src="../lib/brand-logos.js"></script>
   <script type="module" src="services.js"></script>
   <script src="../lib/keys.js"></script>
   <script src="../content/raccourcis.js"></script>

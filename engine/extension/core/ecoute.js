@@ -183,7 +183,7 @@ Object.assign(commands, {
     await show({ queue: true, play: a?.play === true }, { recId: null, tabId: null, windowId: win.id }, !!a?.keyboard);
   },
   'listen.stop': () => stop(),
-  'services.open': () => openPage('services'),
+  'services.open': (id) => openPage('services', /^[a-z0-9-]+$/.test(id || '') ? '#' + id : ''),
 });
 
 export const MENU = [

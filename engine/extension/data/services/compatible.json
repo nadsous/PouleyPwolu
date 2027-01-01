@@ -1,5 +1,6 @@
 {
   "label": "Serveur compatible OpenAI",
+  "icon": "code",
   "about": "Un serveur de ton choix, sur ton PC (Kokoro-FastAPI, LocalAI, LM Studio…) ou en ligne.",
   "uses": ["voix", "texte"],
   "address": "",

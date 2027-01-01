@@ -1,5 +1,6 @@
 {
   "label": "Ollama",
+  "logo": "ollama",
   "about": "Des modèles de texte qui tournent sur ton PC. Gratuit, à installer depuis ollama.com.",
   "uses": ["texte"],
   "address": "http://127.0.0.1:11434",

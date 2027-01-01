@@ -7,6 +7,11 @@ input, select { height: 36px; min-width: 0; padding: 0 11px; border: 1px solid v
 input:user-invalid { border-color: var(--red); }
 article { padding: 18px 20px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
 article header { display: flex; align-items: center; gap: 10px; }
+/* Même pastille pour tous : le logo garde sa forme, la page garde son calme. */
+.logo { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--elev); color: var(--bright); }
+.logo svg { width: 19px; height: 19px; }
+.logo svg.ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+article.asked { border-color: color-mix(in srgb, var(--yellow) 55%, transparent); }
 .uses { display: flex; gap: 5px; }
 .uses i { padding: 1px 8px; border-radius: 99px; background: var(--elev); font: normal 12px 'Onest', sans-serif; color: var(--text); }
 .state { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
@@ -14,7 +19,7 @@ article header { display: flex; align-items: center; gap: 10px; }
 .state, .state::before { transition: color 160ms ease, background-color 160ms ease; }
 button:disabled { opacity: .5; cursor: default; }
 .state.on { color: var(--str); } .state.on::before { background: var(--str); }
-.about { margin: 6px 0 14px; font-size: 14px; }
+.about { margin: 10px 0 14px; font-size: 14px; }
 form, .options, footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; font-size: 13.5px; }
 form label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 260px; }
 form input { flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
