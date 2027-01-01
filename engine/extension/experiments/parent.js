@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
@@ -528,10 +529,16 @@ function installCommands(win) {
     gBrowser.selectedBrowser.focus();
   };
   win.addEventListener("command", event => {
-    if (!root.hasAttribute("pouley-bar")) return;
     const id = event.target.id;
     const key = event.sourceEvent?.target?.id;
     let action;
+    // Ctrl+Maj+P : la superposition, pas la fenêtre privée de Firefox (elle reste dans son menu).
+    if (id === "Tools:PrivateBrowsing" && key === "key_privatebrowsing" && !lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return send(root.hasAttribute("pouley-float") ? "float-dock" : "float");
+    }
+    if (!root.hasAttribute("pouley-bar")) return;
     if (id === "cmd_newNavigatorTab") action = () => page("newtab");
     else if (id === "key_gotoHistory") action = () => page("historique");
     else if (id === "Tools:Downloads") action = () => page("telechargements");
@@ -708,6 +715,41 @@ function sizeNest(id, height) {
   b.browser.focus();
 }
 
+// Lecteur de la lecture à voix haute, posé en bas de la page (pages/ecoute.html). Un seul à la fois.
+let player = null; // { win, root, browser }
+function closePlayer(now = false) {
+  const p = player;
+  if (!p) return;
+  player = null;
+  p.root.removeAttribute("open");
+  // La voix s'arrête tout de suite ; seule l'image s'efface.
+  if (now || p.win.closed) return p.root.remove();
+  if (p.win.document.activeElement === p.browser) p.win.gBrowser.selectedBrowser.focus();
+  p.win.setTimeout(() => p.root.remove(), 130);
+}
+function openPlayer(win, extension, { keyboard }) {
+  closePlayer(true);
+  const doc = win.document;
+  const root = doc.createElementNS(HTML_NS, "div");
+  root.id = "pouley-player";
+  root.toggleAttribute("instant", !!keyboard);
+  const browser = doc.createXULElement("browser");
+  root.append(browser);
+  doc.getElementById("tabbrowser-tabbox").append(root);
+  player = { win, root, browser, keyboard };
+  win.addEventListener("unload", () => { if (player?.root === root) player = null; }, { once: true });
+  mountBar(win, extension, "pages/ecoute.html", 0, { overlay: browser, stack: root }).catch(() => { if (player?.root === root) closePlayer(true); });
+}
+function sizePlayer(height) {
+  if (!player) return;
+  const { root, browser, keyboard } = player;
+  browser.style.height = `${Math.max(56, Math.min(420, height))}px`;
+  if (root.hasAttribute("open")) return;
+  root.getBoundingClientRect();
+  root.setAttribute("open", "true");
+  if (keyboard) browser.focus();
+}
+
 // Serveur de développement : cette machine seulement.
 const LOCAL_HOST = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|::1)$/i;
 
@@ -748,6 +790,21 @@ function fromPost(browser) {
     return !!history.getEntryAtIndex(history.index).postData;
   } catch {
     return true; // dans le doute, l'utilisateur décide
+  }
+}
+
+// Précédent / Suivant d'un onglet. Endormi ou pas encore restauré, son <browser> est
+// paresseux : lire canGoBack le réveillerait. Son historique attend dans SessionStore.
+function historyState(tab) {
+  if (tab.linkedPanel && !tab.hasAttribute("pending")) {
+    const browser = tab.linkedBrowser;
+    return { canGoBack: !!browser.canGoBack, canGoForward: !!browser.canGoForward };
+  }
+  try {
+    const { entries = [], index = entries.length } = JSON.parse(lazy.SessionStore.getTabState(tab));
+    return { canGoBack: index > 1, canGoForward: index < entries.length }; // index commence à 1
+  } catch {
+    return { canGoBack: false, canGoForward: false };
   }
 }
 
@@ -1349,6 +1406,11 @@ function setDragRegions(win, rects, where) {
       zone.style.top = `${Math.round(base.y + r.y)}px`;
       zone.style.width = `${Math.round(r.width)}px`;
       zone.style.height = `${Math.round(r.height)}px`;
+      // Superposition : déplacée ici, pour qu'elle se range dans un coin quand on la lâche.
+      if (floats.has(win)) {
+        zone.style.setProperty("-moz-window-dragging", "no-drag");
+        zone.addEventListener("mousedown", (e) => { if (e.button === 0) { e.preventDefault(); floating(win).startDrag(); } });
+      }
       bar.parentNode.appendChild(zone);
     }
     return;
@@ -1386,6 +1448,31 @@ function startWindowDrag(win) {
   } finally {
     user32.close();
   }
+}
+
+// Fenêtre en superposition (experiments/flottante.sys.mjs). Une par fenêtre, créée à la demande.
+const floats = new WeakMap();
+function floating(win) {
+  if (!floats.has(win)) {
+    const { Flottante } = ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/flottante.sys.mjs");
+    floats.set(win, new Flottante(win, hwndOf(win), () => Services.obs.notifyObservers(win, COMMAND_TOPIC, "float-moved")));
+  }
+  return floats.get(win);
+}
+
+// Après un redémarrage, Firefox rouvre la superposition comme une fenêtre ordinaire : ses
+// onglets reviennent dans le navigateur.
+const FLOAT_MARK = "pouley-superposition";
+function adoptLostFloat(win, tries = 20) {
+  if (win.closed || floats.has(win) || !lazy.SessionStore.getCustomWindowValue(win, FLOAT_MARK)) return;
+  const home = browserWindows().find((w) => w !== win && !lazy.PrivateBrowsingUtils.isWindowPrivate(w) &&
+    !floats.has(w) && !lazy.SessionStore.getCustomWindowValue(w, FLOAT_MARK));
+  if (!home) {
+    if (tries) lazy.setTimeout(() => adoptLostFloat(win, tries - 1), 500);
+    else lazy.SessionStore.deleteCustomWindowValue(win, FLOAT_MARK);
+    return;
+  }
+  for (const tab of [...win.gBrowser.tabs]) home.gBrowser.adoptTab(tab, { tabIndex: home.gBrowser.tabs.length });
 }
 
 // Aperçu multi-écrans (pages/ecrans.js) : trois vrais navigateurs posés sur les cadres de la page.
@@ -1494,6 +1581,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
       observe(subject, topic) {
         if (topic !== "browser-delayed-startup-finished") return;
         prepareWindow(subject);
+        if (topic === "browser-delayed-startup-finished") lazy.setTimeout(() => adoptLostFloat(subject), 1500);
       },
     };
 
@@ -1506,6 +1594,49 @@ this.pouleyPrivate = class extends ExtensionAPI {
             const observer = (win, topic, name) => fire.async(name);
             Services.obs.addObserver(observer, COMMAND_TOPIC);
             return () => Services.obs.removeObserver(observer, COMMAND_TOPIC);
+          },
+        }).api(),
+
+        // chrome.tabs ne donne pas l'historique. Écouteur à part de celui des scènes réseau :
+        // celui-là ignore les changements dans la page (pushState, ancres) et la fenêtre flottante.
+        onHistoryState: new ExtensionCommon.EventManager({
+          context,
+          name: "pouleyPrivate.onHistoryState",
+          register(fire) {
+            let active = true;
+            const sent = new WeakMap(); // <browser> -> dernier état envoyé
+            const send = (browser) => {
+              // Ce moteur n'a plus browser.ownerGlobal.
+              const tab = active && browser.ownerDocument?.defaultView?.gBrowser?.getTabForBrowser(browser);
+              if (!tab || tab.closing) return;
+              const { canGoBack, canGoForward } = historyState(tab);
+              const key = `${canGoBack},${canGoForward}`;
+              if (sent.get(browser) === key) return;
+              sent.set(browser, key);
+              const id = tabManager.getWrapper(tab)?.id;
+              if (id != null) fire.async(id, canGoBack, canGoForward);
+            };
+            // L'index de l'historique peut suivre l'adresse d'un tour : relu au tour suivant
+            // et en fin de chargement. Une valeur inchangée n'est pas renvoyée.
+            const check = (browser) => { send(browser); lazy.setTimeout(() => send(browser), 0); };
+            const { STATE_STOP, STATE_IS_WINDOW } = Ci.nsIWebProgressListener;
+            const progress = {
+              onLocationChange: (browser) => check(browser),
+              onStateChange(browser, webProgress, request, flags) {
+                if (webProgress.isTopLevel && flags & STATE_STOP && flags & STATE_IS_WINDOW) check(browser);
+              },
+            };
+            // Toutes les fenêtres, flottante comprise ; pas les privées, absentes de la barre.
+            const watch = (win) => {
+              if (!lazy.PrivateBrowsingUtils.isWindowPrivate(win)) win.gBrowser?.addTabsProgressListener(progress);
+            };
+            for (const win of browserWindows()) if (win.gBrowserInit?.delayedStartupFinished) watch(win);
+            Services.obs.addObserver(watch, "browser-delayed-startup-finished");
+            return () => {
+              active = false;
+              Services.obs.removeObserver(watch, "browser-delayed-startup-finished");
+              for (const win of browserWindows()) win.gBrowser?.removeTabsProgressListener(progress);
+            };
           },
         }).api(),
 
@@ -1740,16 +1871,16 @@ this.pouleyPrivate = class extends ExtensionAPI {
           win.gBrowser.selectedBrowser.focus();
         },
 
-        async setAlwaysOnTop(windowId, on) {
+        // Superposition : open, set { opacity, quiet, through, peek }, place, size, rect.
+        async float(windowId, task, data = {}) {
           const win = oneWindow(context, windowId);
-          win.document.documentElement.setAttribute("zlevel", on ? "top" : "normal");
-          const xulWin = win.docShell.treeOwner.QueryInterface(Ci.nsIInterfaceRequestor).getInterface(Ci.nsIAppWindow);
-          xulWin.zLevel = on ? Ci.nsIAppWindow.highestZ : Ci.nsIAppWindow.normalZ;
-        },
-
-        async setWindowOpacity(windowId, opacity) {
-          const win = oneWindow(context, windowId);
-          win.document.documentElement.style.opacity = String(Math.max(0.25, Math.min(1, opacity)));
+          if (task !== "open" && !floats.has(win)) return null;
+          const f = floating(win);
+          if (task === "open") lazy.SessionStore.setCustomWindowValue(win, FLOAT_MARK, "1");
+          if (task === "set") f.set(data);
+          if (task === "place") f.place(data.rect);
+          if (task === "size") f.size(data.name);
+          return { rect: f.rect(), through: f.through };
         },
 
         async setWindowMaterial(material) {
@@ -1783,6 +1914,10 @@ this.pouleyPrivate = class extends ExtensionAPI {
           return !!browser && !tab.selected && !tab.pinned && !tab.closing && !tab.undiscardable &&
             !tab.splitview && !tab.pictureinpicture && !tab.soundPlaying && !tab.hasAttribute("sharing") &&
             !tab.hasAttribute("busy") && !browser.browsingContext?.currentWindowGlobal?.hasActivePeerConnections?.();
+        },
+
+        async getHistoryState(tabId) {
+          return historyState(tabManager.get(tabId).nativeTab);
         },
 
         async getMemoryInfo() {
@@ -1864,6 +1999,45 @@ this.pouleyPrivate = class extends ExtensionAPI {
           }
           const { require } = ChromeUtils.importESModule("resource://devtools/shared/loader/Loader.sys.mjs");
           await require("devtools/client/responsive/manager").toggle(tab.documentGlobal, tab, { trigger: "menu" });
+        },
+
+        // Services d'IA (experiments/services.sys.mjs). L'erreur revient en clair : Firefox
+        // remplacerait son code par « An unexpected error occurred ».
+        async services(task, data) {
+          const { services } = ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/services.sys.mjs");
+          try { return { value: (await services(task, data, anyWindow())) ?? null }; }
+          catch (e) { if (!e.code) console.error("[services]", e); return { error: typeof e.code === "string" ? e.code : "invalid" }; }
+        },
+
+        // Traduction sur l'ordinateur (experiments/traduction.sys.mjs).
+        async translation(task, data, tabId) {
+          const { translation } = ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/traduction.sys.mjs");
+          try { return { value: (await translation(task, data, tabId == null ? null : tabManager.get(tabId).browser)) ?? null }; }
+          catch (e) { if (!e.code) console.error("[traduction]", e); return { error: typeof e.code === "string" ? e.code : "failed" }; }
+        },
+
+        async player(windowId, task, data) {
+          if (task === "open") openPlayer(oneWindow(context, windowId), extension, data);
+          else if (task === "close") closePlayer();
+          else if (task === "size") sizePlayer(Number(data.height) || 0);
+          else Cc["@mozilla.org/uriloader/external-protocol-service;1"].getService(Ci.nsIExternalProtocolService)
+            .getProtocolHandlerInfo("ms-settings").launchWithURI(Services.io.newURI("ms-settings:speech"));
+        },
+
+        // Photo d'un rectangle du document, même hors de l'écran. Renvoie un PNG.
+        async snapshot(tabId, rect) {
+          const { browser } = tabManager.get(tabId);
+          const win = browser.ownerDocument.defaultView;
+          // Un canvas ne dépasse pas 16 384 px de côté : au-delà, l'image est réduite.
+          const scale = Math.min(rect.dpr, 16000 / rect.width, 16000 / rect.height);
+          const bmp = await browser.browsingContext.currentWindowGlobal.drawSnapshot(
+            new win.DOMRect(rect.x, rect.y, rect.width, rect.height), scale, "rgb(255,255,255)");
+          const canvas = win.document.createElementNS(HTML_NS, "canvas");
+          canvas.width = bmp.width;
+          canvas.height = bmp.height;
+          canvas.getContext("2d").drawImage(bmp, 0, 0);
+          bmp.close();
+          return canvas.toDataURL("image/png");
         },
 
         // Appelé par pages/ecrans.js seulement : les vues vivent et meurent avec cette page.

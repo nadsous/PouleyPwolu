@@ -1,6 +1,7 @@
 // Réglages « Performances », « Données » et « À propos » dans Chromium : mémoire,
 // effacement des données, navigateur par défaut, mises à jour.
 import { store, commands, runtime, findTab, scheduleBroadcast, sendUi, snapshotExtra, openTab, ready } from './main.js';
+import { clearListening } from './ecoute.js';
 
 const S = () => store.state.settings;
 const P = chrome.pouleyPrivate;
@@ -126,6 +127,7 @@ Object.assign(commands, {
   'data.clearAll': async () => {
     const win = await chrome.windows.getLastFocused();
     if (!await P.confirm(win.id, 'Effacer les données de tous les sites ?', 'Cookies, stockage et caches de tous les sites seront supprimés. Tu seras déconnecté partout.', 'Tout effacer')) return;
+    await clearListening();
     try { await P.clearAllSiteData(); } catch (err) {
       console.error('[effacer tout]', err);
       return sendUi('toast', { text: 'L’effacement a échoué ou n’est pas complet. Réessaie, ou redémarre PouleyPwolu.' });
@@ -145,3 +147,4 @@ Object.assign(commands, {
 });
 
 ready.then(applyClearOnExit);
+ready.then(() => { if (S().clearOnExit) return clearListening(true); });

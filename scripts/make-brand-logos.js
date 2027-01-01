@@ -1,4 +1,4 @@
-// Génère src/shared/brand-logos.js : logos des assistants IA (LobeHub Icons, MIT)
+// Génère lib/brand-logos.js (moteur Gecko) et src/shared/brand-logos.js : logos des assistants IA (LobeHub Icons, MIT)
 // et des moteurs de recherche (Simple Icons, CC0), embarqués hors ligne.
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +23,8 @@ const out = {
   // mono : le logo prend la couleur du texte (s'adapte au thème clair/sombre)
   claude: { body: lobe('claude-color'), color: '#D97757' },
   chatgpt: { body: lobe('openai'), color: '#10A37F', mono: true },
+  elevenlabs: { body: lobe('elevenlabs'), color: '#FFFFFF', mono: true },
+  ollama: { body: lobe('ollama'), color: '#FFFFFF', mono: true },
   comet: { body: lobe('perplexity-color'), color: '#22B8CD' },
   duckduckgo: simple('duckduckgo'),
   brave: simple('brave'),
@@ -58,5 +60,5 @@ const file = `// Généré par scripts/make-brand-logos.js — ne pas modifier �
   return { LOGOS, svg };
 });
 `;
-fs.writeFileSync(path.join(__dirname, '..', 'src', 'shared', 'brand-logos.js'), file);
+for (const dir of ['src/shared', 'engine/extension/lib']) fs.writeFileSync(path.join(__dirname, '..', dir, 'brand-logos.js'), file);
 console.log('Logos écrits :', Object.keys(out).join(', '));

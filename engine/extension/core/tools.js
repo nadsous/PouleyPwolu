@@ -2,7 +2,8 @@
 // Repris de src/main/main.js. Le stylo vit dans la page (content/pen.js, injecté à la
 // demande) ; les captures sont faites par Chromium (captureVisibleTab) et enregistrées
 // dans Téléchargements › PouleyPwolu.
-import { store, commands, runtime, byChrome, findTab, current, sendUi, sendBar, scheduleBroadcast, popupMenu, ready, snapshotExtra } from './main.js';
+import { store, commands, runtime, byChrome, findTab, current, sendUi, sendBar, scheduleBroadcast, popupMenu, menuPort, ready, snapshotExtra } from './main.js';
+import { translateMenu } from './traduire.js';
 import { uid } from './state.js';
 
 const S = () => store.state.settings;
@@ -182,6 +183,44 @@ function pickRegion() {
   });
 }
 
+// Élément précis : content/cible.js le fait choisir, Gecko le photographie en entier, même
+// s'il dépasse de l'écran.
+export async function pickElement(tabId, options) {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['content/cible.js'] });
+  chrome.tabs.get(tabId).then((t) => chrome.pouleyPrivate.focusPage(t.windowId)).catch(() => {});
+  return run(tabId, (o) => self.__pouleyPick(o), [options]);
+}
+export async function photoElement(tabId, { clear = true, margin = 0 } = {}) {
+  try {
+    const rect = await run(tabId, (o) => self.__pouleyIsolate(o), [{ clear, margin }]);
+    if (!rect || rect.width < 1 || rect.height < 1) return null;
+    const white = await chrome.pouleyPrivate.snapshot(tabId, rect);
+    if (!clear) return white;
+    await run(tabId, () => self.__pouleyBehind('#000'));
+    return await cutOut(white, await chrome.pouleyPrivate.snapshot(tabId, rect));
+  } finally { await run(tabId, () => { self.__pouleyRestore?.(); self.__pouleyShield?.(); }).catch(() => {}); }
+}
+
+// Même image sur blanc et sur noir : ce qui change entre les deux est transparent.
+async function cutOut(onWhite, onBlack) {
+  const [w, b] = await Promise.all([bitmapOf(onWhite), bitmapOf(onBlack)]);
+  const canvas = new OffscreenCanvas(w.width, w.height);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(w, 0, 0);
+  const light = ctx.getImageData(0, 0, w.width, w.height).data;
+  ctx.clearRect(0, 0, w.width, w.height);
+  ctx.drawImage(b, 0, 0);
+  const out = ctx.getImageData(0, 0, w.width, w.height);
+  const d = out.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = 255 - Math.max(0, light[i] - d[i], light[i + 1] - d[i + 1], light[i + 2] - d[i + 2]);
+    if (a < 255 && a > 0) for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, Math.round(d[i + c] * 255 / a));
+    d[i + 3] = a;
+  }
+  ctx.putImageData(out, 0, 0);
+  return toDataUrl(canvas);
+}
+
 async function crop(dataUrl, { rect, vw }) {
   const bmp = await bitmapOf(dataUrl);
   const k = bmp.width / vw;
@@ -249,6 +288,10 @@ async function takeShot(mode) {
       const zone = await run(chromeId, pickRegion);
       if (!zone) return null;
       canvas = await crop(await captureVisible(tab.windowId), zone);
+    } else if (mode === 'element') {
+      const picked = await pickElement(chromeId, { hint: 'Clique sur un élément · molette ou ↑ ↓ pour l’agrandir · Échap pour annuler', options: true });
+      if (!picked) return null;
+      dataUrl = await photoElement(chromeId, picked);
     } else dataUrl = await captureVisible(tab.windowId);
     if (canvas) dataUrl = await toDataUrl(canvas);
   } catch (err) {
@@ -325,28 +368,36 @@ const downloadIdOf = (id) => {
 Object.assign(commands, {
   'pen.toggle': () => penToggle(),
   'hide.pick': () => hidePick(),
-  'shot.capture': (a = {}) => takeShot(a.mode === 'full' ? 'full' : a.mode === 'region' ? 'region' : 'visible'),
+  'shot.capture': (a = {}) => takeShot(['full', 'region', 'element'].includes(a.mode) ? a.mode : 'visible'),
   'shot.region': () => takeShot('region'),
   'shot.cancel': () => null,
   // Bouton « … » de l'adresse : les outils que la barre étroite ne peut pas montrer.
-  'page.tools': () => {
+  'page.tools': async () => {
+    const port = menuPort();
     const recId = current();
     const f = recId && findTab(recId);
     if (!f) return;
     const rt = runtime.get(recId) || {};
     const web = /^https?:|^file:/.test(f.rec.url || '');
+    // Une page encore en chargement peut tarder à dire sa langue : le menu n'attend pas.
+    const translate = web && !rt.floating ? await Promise.race([translateMenu(), new Promise((done) => setTimeout(done, 350))]) : null;
     popupMenu([
       rt.floating ? null : { label: 'Capture d’écran…', sublabel: 'Ctrl+Maj+S', submenu: [
         { label: 'Zone visible', click: () => takeShot('visible') },
         { label: 'Page entière', click: () => takeShot('full') },
         { label: 'Sélectionner une zone', click: () => takeShot('region') },
+        { label: 'Un élément précis', click: () => takeShot('element') },
       ] },
+      translate || null,
+      web && !rt.floating ? { label: 'Étudier cette page', click: () => commands['study.open']() } : null,
+      web && !rt.floating ? { label: 'Écouter la page', click: () => commands['listen.page']() } : null,
       web && !rt.floating ? { label: rt.penOn ? 'Ranger le stylo' : 'Écrire sur la page', sublabel: 'Ctrl+Maj+D', click: () => penToggle() } : null,
+      web && !rt.floating ? { label: 'S’inspirer d’un élément', click: () => commands['style.pick']() } : null,
       web ? { label: 'Masquer des éléments', sublabel: 'Ctrl+Maj+H', click: () => hidePick() } : null,
       { type: 'separator' },
       { label: rt.floating ? 'Ramener dans le navigateur' : 'Superposition', sublabel: 'Ctrl+Maj+P', click: () => commands['tab.float']() },
       rt.floating ? null : { label: snapshotExtra.split ? 'Quitter le côte à côte' : 'Côte à côte', sublabel: 'Ctrl+Maj+K', click: () => commands['shortcut.run']('split') },
-    ]);
+    ], port);
   },
   'shot.menu': () => {
     if (current() == null) return;
@@ -354,6 +405,7 @@ Object.assign(commands, {
       { label: 'Capturer la zone visible', sublabel: 'Ctrl+Maj+S', click: () => takeShot('visible') },
       { label: 'Capturer la page entière', click: () => takeShot('full') },
       { label: 'Sélectionner une zone…', sublabel: 'Ctrl+Maj+X', click: () => takeShot('region') },
+      { label: 'Capturer un élément…', click: () => takeShot('element') },
       { label: 'Écrire sur la page, puis capturer…', sublabel: 'Ctrl+Maj+D', click: () => penToggle() },
       { type: 'separator' },
       { label: 'Ouvrir le dossier des téléchargements', click: () => chrome.downloads.showDefaultFolder() },

@@ -151,11 +151,14 @@ async function mainWindow() {
 }
 
 function bind(recId, chromeId) {
-  const rt = runtime.get(recId) || { loading: false, canGoBack: true, canGoForward: true, audible: false, muted: false, zoom: 1, blocked: 0 };
+  const rt = runtime.get(recId) || { loading: false, canGoBack: false, canGoForward: false, audible: false, muted: false, zoom: 1, blocked: 0 };
+  // Autre onglet Gecko (vue recréée) : l'historique de l'ancien ne vaut plus.
+  if (rt.chromeId !== chromeId) rt.canGoBack = rt.canGoForward = false;
   rt.chromeId = chromeId;
   runtime.set(recId, rt);
   byChrome.set(chromeId, recId);
   refreshSecurity(rt, findTab(recId)?.rec.url);
+  rt.history = refreshHistory(rt);
   persistBindings();
   return rt;
 }
@@ -166,6 +169,7 @@ function unbind(recId) {
   byChrome.delete(rt.chromeId);
   rt.chromeId = null;
   rt.loading = false;
+  rt.canGoBack = rt.canGoForward = false; // sans vue, Précédent / Suivant ne mènent nulle part
   persistBindings();
 }
 
@@ -208,7 +212,7 @@ function protectedTab(id, rec) {
   }
   const split = snapshotExtra.split;
   return rec.keepAwake || rec.pinned || rec.url.startsWith('pouley://projets') || id === currentTabId ||
-    rt?.audible || rt?.floating || rt?.loading || rt?.edited ||
+    rt?.audible || rt?.listening || rt?.floating || rt?.loading || rt?.edited ||
     (split && [split.a, split.b, split.c].includes(id));
 }
 
@@ -767,7 +771,9 @@ export const snapshotExtra = {};
 // Menus contextuels : construits ici comme dans main.js, dessinés par la barre.
 const menus = new Map();
 let callerPort = null; // port de l'écran dont la commande est en cours (partie synchrone)
-function popupMenu(template) {
+// Un menu préparé après une attente garde l'écran qui l'a demandé : menuPort() avant d'attendre.
+export const menuPort = () => callerPort;
+function popupMenu(template, asker) {
   const menuId = uid('m');
   const handlers = new Map();
   const serialize = (items) => items.filter(Boolean).map((it, i) => {
@@ -780,7 +786,7 @@ function popupMenu(template) {
   menus.clear();
   menus.set(menuId, handlers);
   // Seul l'écran qui a demandé le menu le dessine (la barre, une page, un panneau).
-  const port = callerPort;
+  const port = asker || callerPort;
   if (port) { try { port.postMessage({ type: 'event', channel: 'menu', payload: { menuId, items } }); } catch {} } else sendUi('menu', { menuId, items });
 }
 
@@ -1245,6 +1251,31 @@ function refreshSecurity(rt, url) {
   }).catch(() => {});
 }
 
+// Précédent / Suivant lus dans Gecko quand aucune navigation ne les annoncera :
+// nouvelle vue, onglet adopté, réveil de l'extension, redémarrage du navigateur.
+function refreshHistory(rt) {
+  const id = rt.chromeId;
+  const sequence = rt.historySequence = (rt.historySequence || 0) + 1;
+  return chrome.pouleyPrivate.getHistoryState(id).then((s) => {
+    if (id === rt.chromeId && sequence === rt.historySequence) setHistory(rt, s);
+  }).catch(() => {});
+}
+
+function setHistory(rt, { canGoBack, canGoForward }) {
+  if (rt.canGoBack === canGoBack && rt.canGoForward === canGoForward) return;
+  Object.assign(rt, { canGoBack, canGoForward });
+  scheduleBroadcast();
+}
+
+// Chaque navigation, même dans la page (pushState, ancres), Alt+← / Alt+→ compris.
+chrome.pouleyPrivate.onHistoryState.addListener(async (chromeId, canGoBack, canGoForward) => {
+  await ready;
+  const rt = runtime.get(byChrome.get(chromeId));
+  if (!rt) return;
+  rt.historySequence = (rt.historySequence || 0) + 1; // une lecture encore en route est plus ancienne
+  setHistory(rt, { canGoBack, canGoForward });
+});
+
 chrome.tabs.onUpdated.addListener(async (chromeId, change, tab) => {
   await ready;
   const recId = byChrome.get(chromeId);
@@ -1326,6 +1357,8 @@ async function start() {
     else openTab({ url, adopt: tab.id, background: !tab.active, store: storeOf(tab) });
     if (tab.active) currentTabId = byChrome.get(tab.id);
   }
+  // Première image de la barre (réveil de l'extension, démarrage) : flèches déjà justes.
+  await Promise.all([...runtime.values()].map((rt) => rt.history));
   // Premier lancement : l'histoire d'installation, en pleine fenêtre.
   if (!store.state.onboarded && !store.state.poulaillers.some((p) => p.tabs.some((t) => t.url === 'pouley://onboarding'))) {
     openTab({ url: 'pouley://onboarding' });

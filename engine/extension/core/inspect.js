@@ -7,6 +7,9 @@ import { newReport, summarize, addUnique } from './privacy.js';
 import { detect, GLOBAL_PATHS } from './techdetect.js';
 import { pouleyAnalyze } from './analyze-page.js';
 import * as aiDetect from './ai-detect.js';
+import { MENU as LISTEN, menu } from './ecoute.js';
+import { MENU as TRANSLATE } from './traduire.js';
+import { MENU as STUDY } from './etude.js';
 import { store, commands, runtime, byChrome, findTab, current, sendUi, scheduleBroadcast } from './main.js';
 
 const S = () => store.state.settings;
@@ -411,6 +414,7 @@ const MENU = [
 ];
 function createMenus() {
   chrome.contextMenus.removeAll(() => {
+    menu([...TRANSLATE, ...LISTEN, ...STUDY]);
     for (const m of MENU) chrome.contextMenus.create({ ...m, documentUrlPatterns: ['http://*/*', 'https://*/*'] }, () => void chrome.runtime.lastError);
   });
 }

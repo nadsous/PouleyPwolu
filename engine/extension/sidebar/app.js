@@ -103,7 +103,7 @@
   };
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
-    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions', lecteur: 'Document' }[host] || 'PouleyPwolu';
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions', fiche: 'Fiche de style', services: 'Services d’IA', etude: 'Étude', lecteur: 'Document' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -155,8 +155,13 @@
 
     const cur = current();
     const rt = cur ? rtOf(cur.rec.id) : {};
-    $('#btn-back').disabled = !rt.canGoBack;
-    $('#btn-forward').disabled = !rt.canGoForward;
+    // Un bouton désactivé sous le focus le laisserait filer : le clavier passe au voisin
+    // encore utilisable (Précédent ↔ Suivant, sinon Recharger).
+    const back = $('#btn-back'), fwd = $('#btn-forward');
+    const held = document.hasFocus() && [back, fwd].includes(document.activeElement) ? document.activeElement : null;
+    back.disabled = !rt.canGoBack;
+    fwd.disabled = !rt.canGoForward;
+    if (held?.disabled) ([back, fwd].find((b) => !b.disabled) || $('#btn-reload')).focus({ preventScroll: true });
     setHtml($('#btn-reload'), rt.loading
       ? `<svg viewBox="0 0 24 24">${I.raw('x')}</svg>`
       : `<svg viewBox="0 0 24 24">${I.raw('rafraichir')}</svg>`);
@@ -866,6 +871,15 @@
       inChromiumBar() ? { label: 'Historique', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://historique' }) } : null,
       inChromiumBar() ? { label: 'Téléchargements', icon: 'oeuf', run: () => api.cmd('tab.new', { url: 'pouley://telechargements' }) } : null,
       snap.chromium ? { label: snap.bugTab ? 'Terminer le rapport de bug' : 'Signaler un bug sur cette page', icon: 'page', run: () => api.cmd('bug.toggle') } : null,
+      snap.chromium ? { label: 'Étudier cette page : surligner, noter, réviser', icon: 'livre', run: () => api.cmd('study.open') } : null,
+      snap.chromium ? { label: 'Mes études', icon: 'livre', run: () => api.cmd('study.list') } : null,
+      snap.chromium ? { label: 'Traduire la page, ou revenir à l’original', icon: 'livre', run: () => api.cmd('translate.page') } : null,
+      snap.chromium ? { label: 'Traduire la sélection', icon: 'livre', run: () => api.cmd('translate.selection', { keyboard: true }) } : null,
+      snap.chromium ? { label: 'Écouter la page', icon: 'musique', run: () => api.cmd('listen.page', { keyboard: true }) } : null,
+      snap.chromium ? { label: 'Écouter la sélection', icon: 'musique', run: () => api.cmd('listen.selection', { keyboard: true }) } : null,
+      snap.chromium ? { label: 'Ajouter la page à la file d’écoute', icon: 'musique', run: () => api.cmd('listen.add') } : null,
+      snap.chromium ? { label: 'File d’écoute', icon: 'musique', run: () => api.cmd('listen.queue', { keyboard: true }) } : null,
+      snap.chromium ? { label: 'S’inspirer d’un élément (fiche de style)', icon: 'art', run: () => api.cmd('style.pick') } : null,
       snap.chromium ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
       snap.chromium ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,
       snap.chromium ? { label: 'Vider le cache du site et recharger', icon: 'effacer', run: () => api.cmd('dev.hardReload') } : null,
@@ -873,6 +887,7 @@
       snap.chromium ? { label: 'Couper / remettre le JavaScript du site', icon: 'code', run: () => api.cmd('dev.javascript') } : null,
       inChromiumBar() ? { label: 'Réglages en JSON (pouley.json)', icon: 'outils', run: () => openSettings('json') } : null,
       { label: 'Projets IA, notes et routines', icon: 'ia', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
+      snap.chromium ? { label: 'Services d’IA : voix, modèles, clés', icon: 'ia', run: () => api.cmd('services.open') } : null,
       { label: 'Journal des accès IA et coffre', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
       { label: 'Ouvrir l’assistant IA (Ctrl+E)', icon: 'ia', run: () => api.cmd('ai.toggle') },
       { label: `Résumer la page avec ${ai.label}`, logo: s.ai, run: () => api.cmd('ai.askPage') },
@@ -886,6 +901,7 @@
       { label: 'Capture d’écran : zone visible', icon: 'capture', run: () => api.cmd('shot.capture', { mode: 'visible' }) },
       { label: 'Capture d’écran : page entière', icon: 'page', run: () => api.cmd('shot.capture', { mode: 'full' }) },
       { label: 'Capture d’écran : sélectionner une zone', icon: 'selection', run: () => setTimeout(startRegionShot, 120) },
+      snap.chromium ? { label: 'Capture d’écran : un élément précis', icon: 'selection', run: () => api.cmd('shot.capture', { mode: 'element' }) } : null,
       { label: 'Mettre le site en superposition / le ramener', icon: 'superposition', run: () => api.cmd('tab.float') },
       { label: 'Mettre côte à côte avec un autre site', icon: 'cote', run: () => setTimeout(() => openPalette('split'), 120) },
       { label: 'Quitter le côte à côte', icon: 'cote', run: () => api.cmd('split.end') },
@@ -1142,13 +1158,14 @@
       case 'ia': return [
         { type: 'choice', set: 'ai', name: 'questions_rapides', label: 'Assistant par défaut', help: 'Ctrl+E ouvre le panneau. Depuis la barre de recherche, Maj+Entrée envoie ta question au service sélectionné dans un nouvel onglet.',
           options: Object.fromEntries(Object.entries(AI_PROVIDERS).map(([k, v]) => [k, opt(k, v.label, 'par ' + v.by, { logo: true })])) },
+        chromium ? { type: 'services', name: 'services', label: 'Services d’IA', help: 'Pour les voix, les explications et les fiches. Tout marche déjà sans compte ; ElevenLabs, Ollama ou un autre serveur s’ajoutent si tu veux.' } : null,
         { type: 'actions', help: 'Pour changer de service le temps d’une recherche, commence par !p, !gpt, !brave ou !google. Par exemple, tape « !p comment fonctionne Gecko ? ».', items: [
           { label: 'Projets IA', cmd: 'projets', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
           { label: 'Journal des accès', cmd: 'acces', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
           { label: 'Ouvrir le panneau IA', cmd: 'ia', run: () => api.cmd('ai.toggle') },
           { label: 'Ouvrir dans un onglet', cmd: 'ia-onglet', run: () => api.cmd('ai.ask', '') },
         ] },
-      ];
+      ].filter(Boolean);
       case 'recherche': return [
         { type: 'choice', set: 'browserLanguage', name: 'langue', label: 'Langue du navigateur',
           help: 'Langue des menus du navigateur, et langue demandée aux sites : Google, YouTube ou Wikipédia répondent dans cette langue.',
@@ -1438,6 +1455,27 @@
     return box;
   }
 
+  // Cartes des services (data/services) : logo, nom, état. L'état est relu à chaque retour ici.
+  let aiServices = [];
+  function serviceCards() {
+    const box = h('div', { class: 'set-cards pairs' });
+    const draw = () => box.replaceChildren(...aiServices.map((s) => h('button', { class: 'set-card', 'data-service': s.id, onclick: () => api.cmd('services.open', s.id) },
+      h('span', { class: 'logo-slot set-logo' }), h('span', null, h('b', null, s.label), h('small', null, s.state)))));
+    const fill = () => { draw(); box.querySelectorAll('.set-logo').forEach((e, i) => { e.innerHTML = B.svg(aiServices[i].logo) || I.svg(aiServices[i].icon || 'ia'); }); };
+    const load = async () => {
+      const { ask, stateOf } = await import('../lib/services.js');
+      const next = (await ask('list')).services.map((s) => ({ id: s.id, label: s.label, logo: s.logo, icon: s.icon, state: stateOf(s) }));
+      if (JSON.stringify(next) === JSON.stringify(aiServices) && box.children.length) return;
+      aiServices = next;
+      fill();
+    };
+    const again = () => { if (!box.isConnected) removeEventListener('focus', again); else if (!document.hidden) load().catch(() => {}); };
+    addEventListener('focus', again);
+    fill();
+    load().catch((err) => console.warn('[services]', err));
+    return box;
+  }
+
   // ── Rendu « Simple » : lisible par tout le monde
   function simpleItem(it) {
     const st = S();
@@ -1468,6 +1506,8 @@
       }
       case 'info':
         return head(h('span', { class: 'set-badge' }, it.value));
+      case 'services':
+        return h('div', { class: 'set-block' }, h('div', { class: 'set-txt' }, h('b', null, it.label), h('p', null, it.help)), serviceCards());
       case 'actions':
         return h('div', { class: 'set-block' }, it.help ? h('p', { class: 'set-help' }, it.help) : null,
           h('div', { class: 'set-actions' }, ...it.items.map((a) => h('button', { class: 'btn' + (a.danger ? ' danger' : ' nads'), onclick: a.run }, a.label))));
@@ -1636,6 +1676,10 @@
         continue;
       }
       if (value) { lines.push({ name: it.name, value, comment: it.label }); continue; }
+      if (it.type === 'services') {
+        lines.push({ raw: h('span', { class: 'tk-cmd' }, tk('pn', '$ '), tk('fn', 'pouley'), ' ', tk('st', 'services'), '  ', h('button', { class: 'tk-lens', onclick: () => api.cmd('services.open') }, '▶ Exécuter')) });
+        continue;
+      }
       if (it.type === 'actions') {
         lines.push({ blank: true });
         for (const a of it.items) {
@@ -2135,6 +2179,7 @@
   function toast(text, opts = {}) {
     const box = $('#toasts');
     let el = opts.id ? box.querySelector(`[data-toast="${opts.id}"]`) : null;
+    if (el?.classList.contains('out')) el = null; // déjà en train de partir
     const content = h('div', { class: 't' }, opts.title ? h('b', null, opts.title) : null, text,
       opts.progress != null ? h('div', { class: 'progress' }, h('i', { style: { width: Math.round(opts.progress * 100) + '%' } })) : null);
     const children = [pouleMini(), content];
@@ -2147,10 +2192,16 @@
     }
     clearTimeout(el._t);
     function dismiss() {
+      clearTimeout(el._t);
       el.classList.add('out');
       setTimeout(() => el.remove(), 260);
     }
-    if (opts.timeout !== 0) el._t = setTimeout(dismiss, opts.timeout || 3600);
+    if (opts.timeout !== 0) {
+      el._t = setTimeout(dismiss, opts.timeout || 3600);
+      // Il attend tant que la souris est dessus.
+      el.onpointerenter = () => clearTimeout(el._t);
+      el.onpointerleave = () => { if (!el.classList.contains('out')) el._t = setTimeout(dismiss, 1500); };
+    }
     return el;
   }
 
@@ -2160,7 +2211,7 @@
     if (s?.playSounds) window.PouleySound.play(kind, s.notifVolume ?? 0.6);
   }
 
-  api.on('toast', (p) => toast(p.text));
+  api.on('toast', (p) => toast(p.text, { id: p.id })); // même id : le nouveau message remplace l'ancien
   api.on('privacy:alert', (p) => {
     if (!snap || p.tabId !== snap.currentTabId) return;
     toast(p.text, { alert: true, title: 'Pouley te prévient', timeout: 6500, action: { label: 'Voir', run: () => openInspectorTab('privacy') } });
@@ -3042,8 +3093,10 @@
     content.classList.remove('flash');
     void content.offsetWidth;
     content.classList.add('flash');
-    const what = s.mode === 'full' ? 'Page entière' : s.mode === 'region' ? 'Zone' : 'Zone visible';
-    toast(`${what} ${s.copied ? "copiée dans le presse-papiers et " : ""}enregistrée dans ${snap && snap.chromium ? 'Téléchargements' : 'Images'} › PouleyPwolu (${s.width} × ${s.height}).`, {
+    const what = s.mode === 'element' ? 'Photo de l’élément' : s.mode === 'full' ? 'Page entière' : s.mode === 'region' ? 'Zone' : 'Zone visible';
+    // Une capture remplace le message de la précédente ; « Afficher » mène au dossier.
+    toast(`${what} ${s.copied ? 'copiée et ' : ''}enregistrée · ${s.width} × ${s.height}`, {
+      id: 'shot',
       title: 'Capture d’écran',
       timeout: 5000,
       action: { label: 'Afficher', run: () => api.cmd('download.show', s.id) },

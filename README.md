@@ -42,6 +42,10 @@ Le partage crée une copie locale en clair accessible aux programmes de ton comp
 - **Réduire les interruptions** avec le bouclier silencieux. Le compteur reste accessible dans la barre. Règle les exceptions dans *Sons et alertes*.
 - **Choisir la veille** dans *Performances*. Le mode équilibré attend une heure d’inactivité en temps normal et ne met en veille qu’un onglet à la fois. [Détails et limites](docs/moteur-gecko.md#veille-et-discrétion).
 - **Ouvrir un [Nid](docs/moteur-gecko.md#nids-des-favoris)** avec la flèche d’un favori dans la barre latérale. Consulte les objets des messages Gmail, pilote la musique, retrouve une discussion ou passe d’un document à l’autre.
+- **Lire autrement** depuis le clic droit ou la palette (**Ctrl+K**). Écoute un article avec les voix de Windows et prépare une file d’écoute. Traduis une page sans rien envoyer : Firefox télécharge la langue une fois, puis traduit sur ton PC.
+- **Étudier une page** : surligne, prends des notes et prépare des fiches de révision pour Anki. Les explications demandent Ollama ou un autre [service d’IA](docs/services-ia.md). Tout le reste fonctionne sans.
+- **S’inspirer d’un élément** : capture un bouton ou une carte sur fond transparent, puis copie son style pour l’assistant de ton choix ou ton propre code.
+- **Garder une page sous les yeux** avec **Ctrl+Maj+P**. Elle flotte au-dessus des autres fenêtres, avec une transparence réglable.
 - **Jouer hors ligne** depuis une erreur réseau ou *Nouvel onglet → Jouer*. Choisis entre la glissade sur le lac, le sauvetage de poussins, la moisson et la cavale. Les détails réseau et le bouton de nouvelle tentative restent accessibles.
 
 | Modes de veille | La dernière traversée |
@@ -90,6 +94,8 @@ Si PouleyPwolu t’est utile, une étoile sur GitHub aide les autres à le déco
 ## In English
 
 **PouleyPwolu is a privacy-focused Windows x64 browser built on Gecko.** The French interface includes vertical tabs, nested workspaces, split views, Firefox extensions and quiet tracker blocking. Run a project locally with Ollama or share one brief for an hour with Codex or Claude Code through the [MCP server](docs/mcp.en.md). Agent browsing uses a separate profile.
+
+It can also read articles aloud, translate pages on your PC, turn highlights into study cards and keep a see-through page above your other windows. AI services are optional: bring your own key, or use local ones.
 
 Requires 64-bit Windows 10 or 11; 8 GB of RAM recommended (estimate). With 20 pages open, version 0.3.6 used 3.5 GB, against 3.4 GB for Firefox and 2.1 GB for Edge.
 

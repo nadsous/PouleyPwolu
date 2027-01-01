@@ -1,0 +1,7 @@
+{
+  "label": "Cet ordinateur",
+  "icon": "son",
+  "about": "Voix installées dans Windows et traducteur de Firefox. Gratuit, sans compte, et rien ne sort de ton PC.",
+  "uses": ["voix", "traduction"],
+  "builtin": true
+}

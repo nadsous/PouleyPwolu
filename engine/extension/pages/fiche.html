@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Fiche de style</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="fiche.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Fiche de style</h1>
+    <span id="status" role="status"></span>
+    <span class="grow"></span>
+    <button class="btn sm" id="save">Enregistrer la fiche</button>
+    <button class="btn sm" id="copy-css">Copier le CSS</button>
+    <button class="btn sm primary" id="copy-ai">Copier pour une IA</button>
+  </header>
+  <main id="sheet" hidden>
+    <section class="views">
+      <figure><figcaption>L’original</figcaption><div class="stage"><img id="image" alt="L’élément choisi"><p id="no-image" hidden>Image indisponible sur cette page.</p></div></figure>
+      <figure><figcaption>Recréé avec la fiche</figcaption><div class="stage"><div id="again"></div></div></figure>
+    </section>
+    <ul id="missing" hidden></ul>
+    <section class="code">
+      <div class="tabs" role="tablist" aria-label="Contenu de la fiche">
+        <button role="tab" id="t-md" aria-controls="text">Fiche</button>
+        <button role="tab" id="t-html" aria-controls="text">HTML</button>
+        <button role="tab" id="t-css" aria-controls="text">CSS</button>
+        <label class="vars"><input type="checkbox" id="vars"> Avec des variables CSS</label>
+      </div>
+      <pre id="text" tabindex="0" role="tabpanel"></pre>
+    </section>
+    <section class="send">
+      <label for="ai">Ouvrir dans</label>
+      <select id="ai"></select>
+      <button class="btn sm" id="open">Ouvrir</button>
+      <p id="open-help">Seul le texte est rempli. L’image reste à coller : « Copier l’image », puis Ctrl+V dans l’assistant.</p>
+      <button class="btn sm" id="copy-image">Copier l’image</button>
+    </section>
+    <p class="note">La consigne demande de reprendre les principes avec tes couleurs, tes textes et ton logo. La fiche ne contient ni les images, ni les polices, ni les textes du site. L’image « L’original », elle, montre le vrai contenu : regarde-la avant de la partager.</p>
+  </main>
+  <div id="none" class="empty" hidden><b>Aucune fiche</b>Ouvre une page, puis choisis « S’inspirer d’un élément » dans la palette (Ctrl+K).</div>
+  <script type="module" src="fiche.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>
