@@ -1,6 +1,10 @@
 // Mode étude : l'article au centre, les notes et les fiches à côté (core/etude.js, lib/etude.js).
 import { linkTo, locate, readCards, cardsPrompt, explainPrompt, markdown, anki } from '../lib/etude.js';
 
+// Au clavier, rien ne bouge (etude.css).
+addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'mouse'; }, true);
+addEventListener('keydown', () => { document.documentElement.dataset.input = 'keys'; }, true);
+const byKeys = () => document.documentElement.dataset.input === 'keys';
 const $ = (s, root = document) => root.querySelector(s);
 const local = chrome.storage.local;
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -79,21 +83,53 @@ if (!study) {
 
   // ── Outils du passage ──────────────────────────────────────────────────────
   let chosen = null;
+  const tools = (on) => $('#tools').classList.toggle('on', !!on);
   function offer() {
     chosen = picked();
-    $('#tools').hidden = !chosen;
-    if (!chosen) return;
+    if (!chosen) return tools(false);
     const w = $('#tools').offsetWidth, r = chosen.rect;
-    $('#tools').style.left = Math.max(10, Math.min($('#text').getBoundingClientRect().right - w, r.left + r.width / 2 - w / 2)) + scrollX + 'px';
-    $('#tools').style.top = (r.top > 120 ? r.top - 48 : r.bottom + 8) + scrollY + 'px';
+    const left = Math.max(10, Math.min($('#text').getBoundingClientRect().right - w, r.left + r.width / 2 - w / 2));
+    const above = r.top > 120;
+    $('#tools').style.left = left + scrollX + 'px';
+    $('#tools').style.top = (above ? r.top - 48 : r.bottom + 8) + scrollY + 'px';
+    // Elle sort du passage choisi, pas de son propre centre.
+    $('#tools').style.transformOrigin = `${r.left + r.width / 2 - left}px ${above ? 48 : -8}px`;
+    tools(true);
   }
-  document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) { $('#tools').hidden = true; chosen = null; } });
+  document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) { tools(false); chosen = null; } });
   addEventListener('pointerup', (e) => { if (!e.target.closest?.('#tools, aside')) setTimeout(offer); });
   addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift') offer(); });
+
+  let fresh = null; // la ligne qui vient d'arriver
+  const row = (item, ...kids) => el('li', { className: item === fresh ? 'new' : '' }, ...kids);
+
+  // Supprimer est immédiat, et se reprend : un clic à côté ne coûte pas une note.
+  let back = null;
+  function undo(text, run) {
+    back = run;
+    $('#undo span').textContent = text;
+    $('#undo').classList.add('on');
+    clearTimeout(undo.t);
+    undo.t = setTimeout(forget, 7000);
+  }
+  const forget = () => { back = null; $('#undo').classList.remove('on'); };
+  const restore = () => { const run = back; forget(); run?.(); };
+  $('#undo button').onclick = restore;
+  $('#undo').onpointerenter = () => clearTimeout(undo.t);
+  $('#undo').onpointerleave = () => { if (back) undo.t = setTimeout(forget, 2500); };
+  function drop(list, items, box, draw, text) {
+    const taken = items.map((x) => [list.indexOf(x), x]);
+    for (const x of items) list.splice(list.indexOf(x), 1);
+    save(); draw();
+    undo(text, () => { for (const [n, x] of taken) list.splice(Math.min(n, list.length), 0, x); if (taken.length === 1) fresh = taken[0][1]; save(); draw(); });
+    // Le clavier reste dans la liste.
+    if (byKeys()) ($(box).children[Math.min(taken[0][0], list.length - 1)]?.querySelector('.row2 button:last-child') || $('[role=tab][aria-selected=true]')).focus({ preventScroll: true });
+  }
 
   function addNote(p, text = '', by = '') {
     const note = { id: crypto.randomUUID(), from: p.from, to: p.to, quote: p.quote.slice(0, 4000), text, by };
     study.notes.push(note);
+    fresh = note;
     study.notes.sort((a, b) => (a.from?.[0] ?? 1e9) - (b.from?.[0] ?? 1e9) || (a.from?.[1] ?? 0) - (b.from?.[1] ?? 0));
     save(); paint(); drawNotes(); open('notes');
     return note;
@@ -101,11 +137,15 @@ if (!study) {
   const speak = (what) => ask('listen', { ...what, hide: study.private });
   let turn = 0;
   let job = '';
-  function result(title, text, buttons = []) {
+  function result(title, text, buttons = [], busy = false) {
     const box = $('#result');
+    clearTimeout(result.t);
+    const swap = !box.hidden && title && !byKeys();
+    $('b', box).classList.toggle('busy', busy);
     box.hidden = !title;
     $('b', box).textContent = title;
     $('p', box).textContent = text;
+    if (swap) $('p', box).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
     $('footer', box).replaceChildren(...buttons.map(([label, run, first]) => el('button', { className: 'btn sm' + (first ? ' primary' : ''), textContent: label, onclick: run })));
     if (title) box.scrollIntoView({ block: 'nearest' });
   }
@@ -116,7 +156,8 @@ if (!study) {
     close();
     const mine = ++turn;
     job = crypto.randomUUID();
-    result(title, 'Réflexion en cours…', [['Arrêter', close]]);
+    result(title, 'Réflexion en cours…', [['Arrêter', close]], true);
+    result.t = setTimeout(() => { $('#result p').textContent = 'Toujours en cours… Un modèle installé sur ton PC peut demander une minute.'; }, 8000);
     const res = await ask('ask', { messages, hide: study.private, job });
     if (mine !== turn) return null;
     job = '';
@@ -134,7 +175,7 @@ if (!study) {
     async translate(p, accepted = false) {
       close();
       const mine = ++turn;
-      result('Traduction', accepted ? 'Téléchargement de la langue…' : 'Traduction…');
+      result('Traduction', accepted ? 'Téléchargement de la langue…' : 'Traduction…', [], true);
       const short = (l) => String(l).toLowerCase().split('-')[0];
       const { traduireVers } = await local.get('traduireVers');
       const wanted = traduireVers || short(chrome.i18n.getUILanguage());
@@ -153,9 +194,10 @@ if (!study) {
     },
     listen: (p) => speak({ text: p.quote, lang: p.lang }),
   };
-  const use = (name) => { const p = chosen || picked(); if (!p) return; $('#tools').hidden = true; act[name](p); };
+  const use = (name) => { const p = chosen || picked(); if (!p) return; tools(false); act[name](p); };
   for (const b of document.querySelectorAll('#tools button')) { b.onpointerdown = (e) => e.preventDefault(); b.onclick = () => use(b.dataset.do); }
   addEventListener('keydown', (e) => {
+    if (back && e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest?.('input, textarea')) { e.preventDefault(); return restore(); }
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, textarea, select')) return;
     const name = { s: 'mark', e: 'explain', t: 'translate', l: 'listen' }[e.key.toLowerCase()];
     if (name && picked()) { e.preventDefault(); use(name); } else if (e.key === 'Escape') close();
@@ -171,35 +213,39 @@ if (!study) {
   const counts = () => { $('#tab-notes i').textContent = study.notes.length || ''; $('#tab-cards i').textContent = study.cards.length || ''; };
   const field = (value, label, cls, set) => { const t = el('textarea', { value, placeholder: label, className: cls, oninput: () => set(t.value) }); t.setAttribute('aria-label', label); return t; };
   function drawNotes() {
-    $('#notes ol').replaceChildren(...study.notes.map((n) => el('li', {},
+    $('#notes ol').replaceChildren(...study.notes.map((n) => row(n,
       el('button', { className: 'quote', title: 'Retrouver dans l’article', textContent: n.quote, onclick: () => reveal(n) }),
       field(n.text, 'Ta note', '', (v) => { n.text = v; save(); }),
-      el('div', { className: 'row2' }, button('Faire une fiche', () => { addCard({ q: '', a: n.text, quote: n.quote }, true); }), link(n.quote), button('Supprimer', () => { study.notes = study.notes.filter((x) => x !== n); save(); paint(); drawNotes(); })))));
+      el('div', { className: 'row2' }, button('Faire une fiche', () => { addCard({ q: '', a: n.text, quote: n.quote }, true); }), link(n.quote), button('Supprimer', () => drop(study.notes, [n], '#notes ol', () => { paint(); drawNotes(); }, 'Note supprimée'))))));
+    fresh = null;
     counts();
   }
   function card(c, tools) {
-    return el('li', {}, field(c.q, 'Question', 'q', (v) => { c.q = v; save(); }), field(c.a, 'Réponse', '', (v) => { c.a = v; save(); }),
+    return row(c, field(c.q, 'Question', 'q', (v) => { c.q = v; save(); }), field(c.a, 'Réponse', '', (v) => { c.a = v; save(); }),
       ...(c.quote && !c.check ? [el('button', { className: 'quote', textContent: c.quote, title: 'Passage d’origine', onclick: () => reveal(locate(study.blocks, c.quote) || {}) })] : []),
       el('div', { className: 'row2' }, ...(c.check ? [el('span', { className: 'check', textContent: 'À vérifier', title: 'Aucun passage de la page ne confirme cette réponse.' })] : c.quote ? [link(c.quote)] : []), ...tools));
   }
   function drawCards() {
-    $('#deck').replaceChildren(...study.cards.map((c) => card(c, [...(c.check ? [button('C’est vérifié', () => { c.check = false; c.quote = ''; save(); drawCards(); })] : []), button('Supprimer', () => { study.cards = study.cards.filter((x) => x !== c); save(); drawCards(); })])));
+    $('#deck').replaceChildren(...study.cards.map((c) => card(c, [...(c.check ? [button('C’est vérifié', () => { c.check = false; c.quote = ''; save(); drawCards(); })] : []), button('Supprimer', () => drop(study.cards, [c], '#deck', drawCards, 'Fiche supprimée'))])));
+    fresh = null;
     counts();
   }
   function addCard(c, focus) {
-    study.cards.unshift({ id: crypto.randomUUID(), q: '', a: '', quote: '', check: false, ...c });
+    study.cards.unshift(fresh = { id: crypto.randomUUID(), q: '', a: '', quote: '', check: false, ...c });
     save(); drawCards(); open('cards');
     if (focus) $('#deck textarea').focus();
   }
   $('#blank').onclick = () => addCard({}, true);
 
-  let drafts = [];
-  function drawDrafts() {
+  const drafts = []; // toujours la même liste : « Annuler » y remet ce qui a été jeté
+  function drawDrafts(arrive = false) {
     $('#drafts').hidden = !drafts.length;
-    $('#drafts ol').replaceChildren(...drafts.map((c) => card(c, [button('Garder', () => { drafts = drafts.filter((x) => x !== c); addCard(c); drawDrafts(); }, 'first'), button('Jeter', () => { drafts = drafts.filter((x) => x !== c); drawDrafts(); })])));
+    $('#drafts ol').replaceChildren(...drafts.map((c) => card(c, [button('Garder', () => { drafts.splice(drafts.indexOf(c), 1); addCard(c); drawDrafts(); }, 'first'), button('Jeter', () => drop(drafts, [c], '#drafts ol', () => drawDrafts(), 'Proposition jetée'))])));
+    if (arrive) [...$('#drafts ol').children].forEach((li, n) => { li.classList.add('new'); li.style.setProperty('--n', n); });
+    fresh = null;
   }
-  $('#keep-all').onclick = () => { for (const c of drafts.toReversed()) addCard(c); drafts = []; drawDrafts(); };
-  $('#drop-all').onclick = () => { drafts = []; drawDrafts(); };
+  $('#keep-all').onclick = () => { for (const c of drafts.splice(0).reverse()) addCard(c); drawDrafts(); };
+  $('#drop-all').onclick = () => drop(drafts, [...drafts], '#drafts ol', () => drawDrafts(), 'Propositions jetées');
   $('#generate').onclick = async () => {
     if (!study.notes.length) return result('Fiches', 'Surligne d’abord quelques passages : les fiches viennent de tes notes.');
     const passages = study.notes.map((n) => n.quote);
@@ -207,9 +253,9 @@ if (!study) {
     const sent = passages.filter((p) => (room -= p.length) > 0);
     const res = await think('Fiches', cardsPrompt(sent.length ? sent : [passages[0].slice(0, 9000)]));
     if (!res) return;
-    drafts = readCards(res.text, study.blocks.map((b) => b.text).concat(passages));
+    drafts.splice(0, drafts.length, ...readCards(res.text, study.blocks.map((b) => b.text).concat(passages)));
     if (drafts.length) close(); else result('Fiches', 'La réponse n’avait pas la forme attendue. Réessaie, ou écris tes fiches à la main.');
-    drawDrafts();
+    drawDrafts(true);
   };
 
   // ── Sorties ────────────────────────────────────────────────────────────────

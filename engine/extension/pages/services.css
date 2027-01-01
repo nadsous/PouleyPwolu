@@ -11,6 +11,8 @@ article header { display: flex; align-items: center; gap: 10px; }
 .uses i { padding: 1px 8px; border-radius: 99px; background: var(--elev); font: normal 12px 'Onest', sans-serif; color: var(--text); }
 .state { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
 .state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.state, .state::before { transition: color 160ms ease, background-color 160ms ease; }
+button:disabled { opacity: .5; cursor: default; }
 .state.on { color: var(--str); } .state.on::before { background: var(--str); }
 .about { margin: 6px 0 14px; font-size: 14px; }
 form, .options, footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; font-size: 13.5px; }
@@ -22,6 +24,6 @@ form input { flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 12.5p
 .help { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
 .has, .used { margin: 12px 0 0; font-size: 13.5px; }
 .used { color: var(--muted); font-variant-numeric: tabular-nums; }
-.link { padding: 0; border: 0; background: none; color: var(--yellow); font: 13.5px 'Onest', sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link { margin: -6px; padding: 6px; border: 0; background: none; color: var(--yellow); font: 13.5px 'Onest', sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .result { flex: 1; min-width: 200px; } .result.bad { color: #ff847b; }
 .safe { margin-top: 30px; } .safe p { margin: 6px 0 0; font-size: 14px; color: var(--muted); }

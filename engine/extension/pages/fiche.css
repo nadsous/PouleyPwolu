@@ -1,5 +1,6 @@
 main { max-width: 1080px; margin: 0 auto; padding: 22px 28px 60px; }
 #status { color: var(--str); font-size: 13px; }
+.top .btn, .code .btn, figure .btn { justify-content: center; }
 .views { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 figure { margin: 0; min-width: 0; }
 figcaption { margin-bottom: 8px; font-size: 13px; color: var(--muted); }

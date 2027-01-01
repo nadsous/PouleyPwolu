@@ -83,10 +83,10 @@ async function lists(s, card) {
   }
 }
 
-const say = (card, text, bad = false) => { const r = $('.result', card); r.textContent = text; r.classList.toggle('bad', bad); };
+const say = (card, text, bad = false, busy = false) => { const r = $('.result', card); r.textContent = text; r.classList.toggle('bad', bad); r.classList.toggle('busy', busy); };
 
 async function test(s, card) {
-  say(card, 'Test en cours…');
+  say(card, 'Test en cours…', false, true);
   if (s.builtin) {
     const u = new SpeechSynthesisUtterance('Bonjour, je suis la voix de ton ordinateur.');
     u.lang = 'fr'; u.volume = reading.volume ?? 1;
@@ -94,6 +94,7 @@ async function test(s, card) {
     u.onerror = () => say(card, 'Aucune voix n’a répondu. Ajoute une voix dans les réglages de Windows.', true);
     return speechSynthesis.speak(u);
   }
+  $('.test', card).disabled = true;
   try {
     await call(s.id, 'test');
     tested.add(s.id);
@@ -102,7 +103,7 @@ async function test(s, card) {
     say(card, usage?.total ? `Connecté. Il te reste ${number(Math.max(0, usage.total - usage.used))} ${s.unit} sur ${number(usage.total)}.` : 'Connecté.');
   } catch (err) {
     say(card, s.id === 'ollama' && err.code === 'network' ? 'Ollama ne répond pas. Installe-le ou démarre-le, puis réessaie.' : why(err), true);
-  }
+  } finally { $('.test', card).disabled = false; }
 }
 
 for (const s of state.services) {

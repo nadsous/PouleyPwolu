@@ -9,7 +9,15 @@ for (const id of ['save', 'copy-css', 'copy-ai']) $(id).hidden = !data;
 if (data) {
   const { fiche, image } = data;
   const say = (text) => { $('status').textContent = text; clearTimeout(say.t); say.t = setTimeout(() => { $('status').textContent = ''; }, 2600); };
-  const copy = (text, what) => navigator.clipboard.writeText(text).then(() => say(what + ' : copié'), () => say('Copie impossible'));
+  // Le bouton cliqué répond lui-même, sans changer de largeur.
+  const done = (b) => {
+    b.label ??= b.textContent;
+    b.style.minWidth = b.offsetWidth + 'px';
+    b.textContent = 'Copié';
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => { b.textContent = b.label; b.style.minWidth = ''; }, 1400);
+  };
+  const copy = (text, what, b) => navigator.clipboard.writeText(text).then(() => { done(b); say(what + ' : copié'); }, () => say('Copie impossible'));
   const style = () => css(fiche, { variables: $('vars').checked });
 
   $('image').hidden = !image;
@@ -41,12 +49,12 @@ if (data) {
   $('vars').onchange = () => show('t-css');
   show(view);
 
-  $('copy-ai').onclick = () => copy(forAI(fiche), 'Consigne et fiche');
-  $('copy-css').onclick = () => copy(style(), 'CSS');
+  $('copy-ai').onclick = () => copy(forAI(fiche), 'Consigne et fiche', $('copy-ai'));
+  $('copy-css').onclick = () => copy(style(), 'CSS', $('copy-css'));
   $('copy-image').hidden = !image;
   const blob = async () => (await fetch(image)).blob();
   $('copy-image').onclick = async () => {
-    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': await blob() })]); say('Image : copiée'); } catch { say('Copie impossible'); }
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': await blob() })]); done($('copy-image')); say('Image : copiée'); } catch { say('Copie impossible'); }
   };
   $('save').onclick = async () => {
     const stamp = new Date().toLocaleString('sv').replace(/[ :]/g, '-');

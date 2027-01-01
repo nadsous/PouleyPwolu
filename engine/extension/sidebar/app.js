@@ -2152,6 +2152,7 @@
   function toast(text, opts = {}) {
     const box = $('#toasts');
     let el = opts.id ? box.querySelector(`[data-toast="${opts.id}"]`) : null;
+    if (el?.classList.contains('out')) el = null; // déjà en train de partir
     const content = h('div', { class: 't' }, opts.title ? h('b', null, opts.title) : null, text,
       opts.progress != null ? h('div', { class: 'progress' }, h('i', { style: { width: Math.round(opts.progress * 100) + '%' } })) : null);
     const children = [pouleMini(), content];
@@ -2164,10 +2165,16 @@
     }
     clearTimeout(el._t);
     function dismiss() {
+      clearTimeout(el._t);
       el.classList.add('out');
       setTimeout(() => el.remove(), 260);
     }
-    if (opts.timeout !== 0) el._t = setTimeout(dismiss, opts.timeout || 3600);
+    if (opts.timeout !== 0) {
+      el._t = setTimeout(dismiss, opts.timeout || 3600);
+      // Il attend tant que la souris est dessus.
+      el.onpointerenter = () => clearTimeout(el._t);
+      el.onpointerleave = () => { if (!el.classList.contains('out')) el._t = setTimeout(dismiss, 1500); };
+    }
     return el;
   }
 
@@ -2177,7 +2184,7 @@
     if (s?.playSounds) window.PouleySound.play(kind, s.notifVolume ?? 0.6);
   }
 
-  api.on('toast', (p) => toast(p.text));
+  api.on('toast', (p) => toast(p.text, { id: p.id })); // même id : le nouveau message remplace l'ancien
   api.on('privacy:alert', (p) => {
     if (!snap || p.tabId !== snap.currentTabId) return;
     toast(p.text, { alert: true, title: 'Pouley te prévient', timeout: 6500, action: { label: 'Voir', run: () => openInspectorTab('privacy') } });
@@ -3060,7 +3067,9 @@
     void content.offsetWidth;
     content.classList.add('flash');
     const what = s.mode === 'element' ? 'Photo de l’élément' : s.mode === 'full' ? 'Page entière' : s.mode === 'region' ? 'Zone' : 'Zone visible';
-    toast(`${what} ${s.copied ? "copiée dans le presse-papiers et " : ""}enregistrée dans ${snap && snap.chromium ? 'Téléchargements' : 'Images'} › PouleyPwolu (${s.width} × ${s.height}).`, {
+    // Une capture remplace le message de la précédente ; « Afficher » mène au dossier.
+    toast(`${what} ${s.copied ? 'copiée et ' : ''}enregistrée · ${s.width} × ${s.height}`, {
+      id: 'shot',
       title: 'Capture d’écran',
       timeout: 5000,
       action: { label: 'Afficher', run: () => api.cmd('download.show', s.id) },

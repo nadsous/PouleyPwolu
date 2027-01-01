@@ -9,7 +9,7 @@ const pick = (text) => t.page((q) => {
   for (let n; (n = w.nextNode());) { const at = n.data.indexOf(q); if (at >= 0) { getSelection().setBaseAndExtent(n, at, n, at + q.length); dispatchEvent(new PointerEvent('pointerup')); return; } }
   throw new Error('Passage absent : ' + q);
 }, text);
-const tool = async (name) => { await t.until('Outils', () => t.page(() => !document.getElementById('tools').hidden)); await t.page((n) => document.querySelector(`[data-do="${n}"]`).click(), name); };
+const tool = async (name) => { await t.until('Outils', () => t.page(() => document.getElementById('tools').classList.contains('on'))); await t.page((n) => document.querySelector(`[data-do="${n}"]`).click(), name); };
 const result = () => t.page(() => { const r = document.getElementById('result'); return r.hidden ? '' : r.innerText; });
 const press = (label) => t.page((l) => [...document.querySelectorAll('#result button, aside button, .top button')].find((b) => b.textContent === l && b.checkVisibility()).click(), label);
 
@@ -21,8 +21,16 @@ t.ok(/un œuf par jour/.test(text) && !/Menu du site/.test(text), 'Article : ' +
 
 // Sans aucun service : surligner, noter, fiche à la main. L'explication dit quoi faire.
 await pick('un œuf par jour');
-await t.until('Outils', () => t.page(() => !document.getElementById('tools').hidden));
+await t.until('Outils', () => t.page(() => document.getElementById('tools').classList.contains('on')));
 await t.shot('outils');
+// À la souris, la bulle sort du passage ; au clavier, rien ne bouge.
+const motion = () => t.page(() => { const s = getComputedStyle(document.getElementById('tools')); return { time: s.transitionDuration, from: s.transformOrigin }; });
+await t.page(() => { document.documentElement.dataset.input = 'mouse'; });
+const mouse = await motion();
+await t.page(() => { document.documentElement.dataset.input = 'keys'; });
+const keys = await motion();
+await t.page(() => { document.documentElement.dataset.input = 'mouse'; });
+t.ok(/^0\.14s/.test(mouse.time) && /^(0s(, )?)+$/.test(keys.time) && parseFloat(mouse.from.split(' ')[1]) >= 40, 'Mouvement : ' + JSON.stringify([mouse, keys]));
 await tool('mark');
 await t.until('Note', async () => (await stored())[0].notes.length === 1);
 t.ok(await t.page(() => CSS.highlights.get('pouley-note').size === 1), 'Passage surligné');
@@ -34,6 +42,14 @@ await t.until('Aucun service', async () => /Aucun modèle de texte/.test(await r
 await press('Faire une fiche');
 await t.page(() => { const q = document.querySelector('#deck .q'); q.value = 'Combien d’œufs ?'; q.dispatchEvent(new Event('input')); });
 await t.until('Fiche à la main', async () => { const s = (await stored())[0]; return s.cards[0]?.q === 'Combien d’œufs ?' && s.cards[0].a === 'À retenir pour le contrôle' && s.cards[0].quote === 'un œuf par jour'; });
+
+// Supprimer se reprend : la note revient à sa place, avec son texte.
+await press('Supprimer');
+await t.until('Fiche supprimée', async () => !(await stored())[0].cards.length);
+await t.shot('annuler');
+await t.page(() => document.querySelector('#undo button').click());
+await t.until('Fiche revenue', async () => (await stored())[0].cards[0]?.a === 'À retenir pour le contrôle');
+t.ok(await t.page(() => !document.getElementById('undo').classList.contains('on')), 'Annuler disparaît');
 
 // Avec un serveur de l'ordinateur.
 await S('set', { id: 'compatible', address: t.site });
@@ -52,6 +68,8 @@ await t.back((site) => fetch(site + '/lent', { method: 'POST', body: 'true' }), 
 await pick('Le gloussement');
 await tool('explain');
 await t.until('En cours', async () => /Réflexion/.test(await result()));
+t.ok(await t.page(() => document.querySelector('#result b').classList.contains('busy')), 'Signe d’attente');
+await t.shot('attente');
 await press('Arrêter');
 await t.back((site) => fetch(site + '/lent', { method: 'POST', body: 'false' }), t.site);
 await t.wait(3200);
@@ -64,6 +82,11 @@ await t.until('Brouillons', () => t.page(() => document.querySelectorAll('#draft
 t.ok((await stored())[0].cards.length === 1, 'Rien n’est gardé d’office');
 t.ok(await t.page(() => { const [a, b] = document.querySelectorAll('#drafts li'); return !a.querySelector('.check') && b.querySelector('.check')?.textContent === 'À vérifier'; }), 'À vérifier');
 await t.shot('fiches');
+// Garder l'une puis reprendre l'autre : rien ne se perd.
+await t.page(() => [...document.querySelectorAll('#drafts li:last-child button')].find((b) => b.textContent === 'Jeter').click());
+await t.page(() => [...document.querySelectorAll('#drafts li:first-child button')].find((b) => b.textContent === 'Garder').click());
+await t.page(() => document.querySelector('#undo button').click());
+await t.until('Proposition reprise', () => t.page(() => document.querySelectorAll('#drafts li').length === 1));
 await press('Tout garder');
 await t.until('Fiches gardées', async () => (await stored())[0].cards.length === 3);
 

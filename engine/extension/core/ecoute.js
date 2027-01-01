@@ -14,7 +14,7 @@ const WHY = {
   selection: 'Sélectionne d’abord du texte.',
   field: 'Les champs de saisie restent privés.',
 };
-const say = (text) => sendUi('toast', { text });
+const say = (text) => sendUi('toast', { text, id: 'ecoute' });
 let heard = null; // { recId, tabId, windowId, frameId } ; recId est vide pour la file
 let state = null; // ce que le lecteur dit de lui-même, pour le mini-lecteur
 
