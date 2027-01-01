@@ -100,6 +100,31 @@ PouleyPwolu est au niveau de Firefox : 4 % de plus en médiane, avec des plages 
 
 Machine : Windows 11 Pro (10.0.26300), 31 Go de RAM. Elle n’était pas entièrement au repos : un autre PouleyPwolu y était ouvert, non compté. Chrome et Brave, absents de la machine, n’ont pas été mesurés. Pour refaire la série : `powershell -File bench\ram.ps1 -Browser pouley,edge,firefox -Runs 3`.
 
+### Mesurer un seul changement
+
+Avant de fusionner un changement qui touche aux pages ou au réseau, lance `powershell -ExecutionPolicy Bypass -File bench\ab.ps1`. Le script compare, avec le même moteur compilé, Gecko sans l’extension, la référence (`-Reference origin/main`) et ton dossier de travail. Les essais sont entrelacés et sans fenêtre. Tout se passe dans des copies. L’ordre change à chaque essai. Compter environ 15 minutes sur les vrais sites. Une différence n’est sûre que si les plages ne se touchent pas.
+
+Les publicités d’un vrai site changent d’un essai à l’autre et cachent les petits écarts. `-Local` les remplace par 12 pages toujours identiques, servies par l’ordinateur (`bench/pages.py`) : avec `-Runs 5 -Wait 20 -Local`, compter environ 10 minutes. `-Only avant,apres` ne mesure que ces variantes.
+
+Mesures de la 0.4.1, le 1er janvier 2027, même PC que plus haut. « Avant » est la 0.4.0. Mémoire privée en médiane, minimum et maximum entre parenthèses.
+
+| Pages | Firefox sans l’extension | Avant | Après |
+| --- | --- | --- | --- |
+| 12 pages locales, 5 essais : mémoire | 417 Mo (412 à 440) | 488 Mo (469 à 501) | 461 Mo (454 à 485) |
+| 12 pages locales, 5 essais : processeur | 19,8 s (16,1 à 23) | 25,8 s (18,5 à 29,6) | 22,6 s (17 à 25,4) |
+| Vrais sites, 3 essais : mémoire | 2 623 Mo | 2 772 Mo | 2 769 Mo |
+| Vrais sites, 3 essais : processeur | 158 s | 249 s | 264 s |
+
+Sur les pages locales, la mémoire baisse à chacun des 5 essais, de 27 Mo en médiane, mais les plages se touchent encore. Le PC servait à autre chose pendant la mesure : l’écart de processeur est indicatif. Sur les vrais sites, aucun gain n’est visible.
+
+### Ce qui ne tourne plus
+
+- **Visionneuse JSON** : chargée seulement dans une page servie en JSON ou en texte, et dans les fichiers `.json`, `.jsonl`, `.ndjson`, `.geojson`, `.har`, `.map`, `.webmanifest`, `.txt` et `.log` de l’ordinateur.
+- **Masquage** : son script n’est enregistré que pour les sites où tu as masqué un élément.
+- **Rapport de vie privée** : l’extension n’est réveillée que pour la page elle-même et pour les traqueurs connus. Les domaines tiers, les appels d’API et les cookies sont lus à l’ouverture du rapport. Firefox garde 250 ressources par cadre : au-delà, le rapport dit que sa liste est incomplète. Les en-têtes des appels d’API ne sont lus que pendant que l’inspecteur est ouvert.
+- **Compteur de plumes et badges des extensions** : leurs minuteurs s’arrêtent quand aucune fenêtre du navigateur n’est devant.
+- **Fonctions de Firefox sans bouton dans PouleyPwolu** : détection du mode lecture, moteur d’IA, aperçu des liens par IA, groupes d’onglets « intelligents », captures, aperçu au survol des onglets, temps passé sur les pages, météo, sauvegarde de profil et classement des recherches. Pour en réactiver une, cherche son réglage dans `about:config` : la liste est à la fin de `engine/prefs/pouleypwolu.js`.
+
 ## Plusieurs fenêtres
 
 Depuis la 0.3.5, l’état n’est sérialisé qu’une fois pour toutes les barres. Il n’est pas renvoyé s’il n’a pas changé. Une barre ne se redessine qu’une fois par image, et pas du tout tant que sa fenêtre est recouverte ou réduite. Elle se met à jour dès que la fenêtre réapparaît. Firefox ne réveille plus l’extension pour les changements d’onglet qu’elle n’utilise pas. Les écritures de l’état sont regroupées : au plus une toutes les 3 secondes pendant un chargement. La session de Firefox est enregistrée toutes les 30 secondes au lieu de 15.
