@@ -1,0 +1,220 @@
+/* Superpositions (superpositions.sys.mjs) : la barre et le panneau, les mêmes pour une page,
+   une vidéo détachée et une fenêtre ouverte par un site. */
+:root[pouley-super] {
+  --ps-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ps-font: 500 12px/1.2 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+/* Firefox impose 660 px à ses fenêtres : la barre sortait de l'écran, à droite. */
+:root[pouley-super]:is([pouley-super="page"], [pouley-super="site"]) {
+  min-width: 200px !important;
+  min-height: 120px !important;
+}
+
+/* ── Barre ── */
+#pouley-barre {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 34px;
+  flex: none;
+  padding: 0 4px 0 10px;
+  color: #f4f4f5;
+  background: #17171a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font: var(--ps-font);
+  color-scheme: dark;
+  cursor: default;
+  user-select: none;
+  -moz-window-dragging: no-drag;
+  container: barre / inline-size;
+}
+#pouley-barre .ps-fav { width: 16px; height: 16px; margin-inline-end: 7px; border-radius: 4px; flex: none; }
+#pouley-barre [hidden] { display: none; }
+#pouley-barre .ps-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline-end: 8px;
+}
+#pouley-barre .ps-btn {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #a1a1aa;
+  cursor: pointer;
+  transition: transform 130ms var(--ps-out), background-color 120ms ease, color 120ms ease;
+}
+#pouley-barre .ps-back { margin-inline-start: -6px; }
+#pouley-barre svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#pouley-barre .ps-btn[aria-expanded="true"] { background: rgba(255, 225, 0, 0.14); color: #ffe100; }
+#pouley-barre .ps-btn:active { transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) {
+  #pouley-barre .ps-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  #pouley-barre .ps-close:hover { background: #e5372f; color: #fff; }
+}
+#pouley-barre :is(button, input):focus-visible { outline: 2px solid #ffe100; outline-offset: -2px; box-shadow: none; }
+/* Étroite : le curseur passe dans le panneau ; les boutons restent tous là. */
+#pouley-barre .ps-op { width: 78px; margin: 0 6px 0 0; flex: none; }
+@container barre (max-width: 250px) { .ps-op { display: none !important; } }
+@container barre (max-width: 170px) { .ps-title, .ps-fav { visibility: hidden; } }
+
+/* Curseur : trait fin, rempli jusqu'à la valeur. */
+.ps-op {
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.ps-op::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ffe100 var(--v, 100%), rgba(255, 255, 255, 0.2) var(--v, 100%)); }
+.ps-op::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+
+/* Barre qui s'efface : posée sur la page, sans la décaler. */
+:root[pouley-super]:not([pouley-fixe], [pouley-super="video"]) #pouley-barre {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  transition: transform 200ms var(--ps-out);
+}
+:root[pouley-super][pouley-discret]:not([pouley-fixe], [pouley-super="video"]) #pouley-barre { transform: translateY(-100%); transition-duration: 160ms; }
+
+/* Repère : les clics passent au travers de la page, pas de la barre. */
+:root[pouley-traverse]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  border: 2px dashed #ffe100;
+}
+
+/* ── Vidéo : la barre remplace les deux boutons de Firefox et suit ses commandes. ── */
+:root[pouley-super="video"] :is(#close, #unpip) { display: none; }
+:root[pouley-super="video"] #controls { -moz-window-dragging: no-drag; }
+:root[pouley-super="video"] #pouley-barre {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(17, 17, 19, 0.82);
+  opacity: 0;
+  transition: opacity 160ms var(--ps-out);
+}
+:root[pouley-super="video"] :is(#controls:hover, #controls[showing], #controls[keying], #controls[donthide]) #pouley-barre,
+:root[pouley-super="video"][pouley-traverse] #pouley-barre { opacity: 1; }
+:root[pouley-super="video"] body:fullscreen #pouley-barre { display: none; }
+
+/* ── Panneau ── */
+#pouley-reglages {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color-scheme: dark;
+  --panel-background: transparent;
+  --panel-border-color: transparent;
+  --panel-padding: 0;
+  --panel-shadow: none;
+}
+.ps-panel {
+  box-sizing: border-box;
+  width: 300px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  background: #1b1b1f;
+  color: #f4f4f5;
+  font: var(--ps-font);
+  user-select: none;
+  transform-origin: calc(100% - 70px) 0;
+  opacity: 0;
+  transform: scale(0.97);
+}
+.ps-panel[open] { opacity: 1; transform: none; transition: opacity 140ms var(--ps-out), transform 160ms var(--ps-out); }
+.ps-panel[instant] { transition: none; }
+.ps-panel h2 { margin: 0; font: inherit; color: #a1a1aa; }
+.ps-panel [hidden] { display: none !important; }
+.ps-panel button {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.ps-panel button:focus-visible, .ps-panel input:focus-visible { outline: 2px solid #ffe100; outline-offset: 1px; }
+.ps-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ps-panel .ps-op { width: 100%; margin: 0; }
+.ps-head { display: flex; align-items: baseline; gap: 10px; }
+.ps-head h2 { flex: 1; }
+.ps-value { min-width: 36px; text-align: end; font-variant-numeric: tabular-nums; }
+.ps-panel .ps-link { color: #ffe100; border-radius: 4px; }
+
+.ps-seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(255, 255, 255, 0.06); }
+.ps-seg button { flex: 1; height: 26px; border-radius: 7px; transition: transform 130ms var(--ps-out), background-color 120ms ease; }
+
+.ps-pair { display: grid; grid-template-columns: 96px 1fr; gap: 16px; }
+.ps-places {
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  gap: 3px;
+  box-sizing: border-box;
+  height: 62px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.ps-places button { border-radius: 4px; background: rgba(255, 255, 255, 0.1); transition: transform 130ms var(--ps-out), background-color 120ms ease; }
+.ps-layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ps-layouts button { height: 29px; display: grid; place-items: center; border-radius: 7px; background: rgba(255, 255, 255, 0.06); color: #a1a1aa; transition: transform 130ms var(--ps-out), background-color 120ms ease, color 120ms ease; }
+.ps-layouts svg { width: 30px; height: 20px; fill: currentColor; }
+.ps-layouts button[aria-pressed="true"] { background: rgba(255, 225, 0, 0.14); color: #ffe100; }
+
+.ps-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; margin: -2px -6px; }
+.ps-panel .ps-row { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 6px; border-radius: 7px; text-align: start; transition: background-color 120ms ease; }
+.ps-row i { position: relative; flex: none; width: 28px; height: 16px; border-radius: 9px; background: rgba(255, 255, 255, 0.16); transition: background-color 140ms ease; }
+.ps-row i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform 160ms var(--ps-out), background-color 140ms ease; }
+.ps-row[aria-checked="true"] i { background: #ffe100; }
+.ps-row[aria-checked="true"] i::after { transform: translateX(12px); background: #17171a; }
+
+.ps-zoom { display: flex; align-items: center; gap: 2px; }
+.ps-zoom span { flex: 1; color: #a1a1aa; }
+.ps-zoom button { min-width: 30px; height: 26px; padding: 0 6px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); font-variant-numeric: tabular-nums; transition: transform 130ms var(--ps-out), background-color 120ms ease; }
+.ps-foot { display: flex; gap: 6px; }
+.ps-foot button { flex: 1; height: 30px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); transition: transform 130ms var(--ps-out), background-color 120ms ease; }
+
+.ps-panel :is(.ps-seg, .ps-places, .ps-layouts, .ps-zoom, .ps-foot) button:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .ps-panel :is(.ps-seg, .ps-zoom, .ps-foot) button:hover { background: rgba(255, 255, 255, 0.14); }
+  .ps-panel .ps-places button:hover { background: #ffe100; }
+  .ps-panel .ps-layouts button:hover { color: #fff; }
+  .ps-panel .ps-layouts button[aria-pressed="true"]:hover { color: #ffe100; }
+  .ps-panel .ps-row:hover { background: rgba(255, 255, 255, 0.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pouley-barre, .ps-panel, .ps-row i::after { transition-property: opacity !important; }
+  .ps-panel { transform: none; }
+  #pouley-barre .ps-btn:active, .ps-panel button:active { transform: none !important; }
+}
+@media (forced-colors: active) {
+  #pouley-barre, .ps-panel { border: 1px solid CanvasText; }
+  .ps-row i { border: 1px solid CanvasText; }
+  .ps-row[aria-checked="true"] i { background: Highlight; }
+}

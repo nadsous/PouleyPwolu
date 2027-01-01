@@ -50,8 +50,10 @@ const ACTIONS = {
   'new-tab': () => palette('new'),
   split: () => (snapshotExtra.split ? commands['split.end']() : palette('split')),
   float: () => commands['tab.float'](),
-  'float-dock': () => commands['tab.floatDock'](),
-  'float-moved': () => commands['tab.floatMoved'](),
+  'float-dock': (windowId) => commands['tab.floatDock'](windowId),
+  'float-moved': (windowId) => commands['tab.floatMoved'](windowId),
+  'float-simple': (windowId) => commands['tab.floatSimple'](windowId),
+  'float-close': (windowId) => commands['tab.floatClose'](windowId),
   ai: () => commands['ai.toggle'](),
   settings: () => commands['ui.page']({ name: 'settings' }),
   pin: () => commands['tab.pin'](),
@@ -62,7 +64,7 @@ const ACTIONS = {
   'poulailler-next': () => cyclePoulailler(1),
 };
 
-export async function runShortcut(name) {
+export async function runShortcut(name, windowId) {
   await ready;
   const m = /^poulailler:(\d)$/.exec(name || '');
   if (m) {
@@ -70,7 +72,7 @@ export async function runShortcut(name) {
     if (p) commands['poulailler.switch'](p.id);
     return;
   }
-  if (ACTIONS[name]) await ACTIONS[name]();
+  if (ACTIONS[name]) await ACTIONS[name](windowId);
 }
 
 chrome.pouleyPrivate.onBrowserCommand.addListener(runShortcut);

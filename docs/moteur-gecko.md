@@ -72,6 +72,30 @@ Pour les tests de veille, de dossiers et de routines, lance
 teste également la détection et un POST sur le serveur local en demandant les
 métadonnées d’un modèle, sans le charger.
 
+## Superpositions
+
+Une page sortie du navigateur (**Ctrl+Maj+P**), une vidéo détachée et la petite fenêtre ouverte
+par un site (minuteur, appel) ont la même barre : transparence, réglages, retour au navigateur,
+fermeture. Le bouton de réglages ouvre le panneau :
+
+| Réglage | Effet |
+| --- | --- |
+| Taille, Place | Trois tailles ou la moitié de l’écran, neuf places. |
+| Disposition | Rangée de gauche à droite, colonne à gauche ou à droite, deux côtés, grille. Elle se maintient : une nouvelle fenêtre y prend place, une fenêtre fermée ou réduite libère la sienne, et glisser une fenêtre change l’ordre. Choisir une taille ou une place à la main en sort. |
+| Se faire oublier | Transparente au repos, nette au survol. |
+| Clics au travers | La souris agit sur la fenêtre de derrière. La barre reste cliquable, et **Ctrl+Maj+P** depuis le navigateur reprend la fenêtre. |
+| Barre fixe | Désactivée, la barre s’efface après deux secondes et revient avec la souris. |
+
+Sans disposition, une nouvelle fenêtre se pose à côté des autres. Glissée près d’un bord ou d’une
+autre superposition, elle s’y aligne ; lancée, elle part dans le coin visé. La place et la
+transparence d’une page sont retenues par site. La palette (**Ctrl+K**, « Superpositions ») range,
+réduit, réaffiche ou ramène toutes les fenêtres.
+
+Code : `experiments/superpositions.sys.mjs` (barre, panneau, dispositions), `flottante.sys.mjs`
+(fenêtre Windows), `rangement.sys.mjs` et `ressort.sys.mjs` (calculs). Tests :
+`scripts/test-flottante.mjs`, `scripts/test-flottante.py`, `scripts/test-superpositions.py`.
+Les deux derniers ouvrent de vraies fenêtres pendant une minute.
+
 ## Nids des favoris
 
 Glisse un onglet dans les favoris, que la barre soit à gauche, à droite ou en haut. Clique sur son icône pour ouvrir le site ou sur la flèche pour ouvrir son **Nid** dans une bulle. Elle s’affiche au-dessus des onglets et de la page, sans rien déplacer. Un seul Nid reste ouvert. Utilise la flèche circulaire pour actualiser. Échap ou un clic ailleurs le ferme. Pour réorganiser les favoris, déplace leur icône.

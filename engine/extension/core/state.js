@@ -22,7 +22,6 @@ export const DEFAULT_STATE = {
     chromeOpacity: 0.55,
     autoPip: false,
     compactLinks: false,
-    floatQuiet: false, // superposition : transparente au repos, nette au survol
     mediaPlayer: true,
     mediaSystem: true,
     favHoverPreview: true,

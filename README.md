@@ -45,7 +45,7 @@ Le partage crée une copie locale en clair accessible aux programmes de ton comp
 - **Lire autrement** depuis le clic droit ou la palette (**Ctrl+K**). Écoute un article avec les voix de Windows et prépare une file d’écoute. Traduis une page sans rien envoyer : Firefox télécharge la langue une fois, puis traduit sur ton PC.
 - **Étudier une page** : surligne, prends des notes et prépare des fiches de révision pour Anki. Les explications demandent Ollama ou un autre [service d’IA](docs/services-ia.md). Tout le reste fonctionne sans.
 - **S’inspirer d’un élément** : capture un bouton ou une carte sur fond transparent, puis copie son style pour l’assistant de ton choix ou ton propre code.
-- **Garder une page sous les yeux** avec **Ctrl+Maj+P**. Elle flotte au-dessus des autres fenêtres, avec une transparence réglable.
+- **Garder des pages et des vidéos sous les yeux** avec **Ctrl+Maj+P**. Jusqu’à huit pages flottent au-dessus de ton travail. Range-les en un clic, en rangée, en colonne ou en grille, et règle leur transparence. [Tous les réglages](docs/moteur-gecko.md#superpositions).
 - **Jouer hors ligne** depuis une erreur réseau ou *Nouvel onglet → Jouer*. Choisis entre la glissade sur le lac, le sauvetage de poussins, la moisson et la cavale. Les détails réseau et le bouton de nouvelle tentative restent accessibles.
 
 | Modes de veille | La dernière traversée |
