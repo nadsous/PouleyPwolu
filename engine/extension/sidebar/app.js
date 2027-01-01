@@ -871,6 +871,8 @@
       inChromiumBar() ? { label: 'Historique', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://historique' }) } : null,
       inChromiumBar() ? { label: 'Téléchargements', icon: 'oeuf', run: () => api.cmd('tab.new', { url: 'pouley://telechargements' }) } : null,
       snap.chromium ? { label: snap.bugTab ? 'Terminer le rapport de bug' : 'Signaler un bug sur cette page', icon: 'page', run: () => api.cmd('bug.toggle') } : null,
+      snap.chromium ? { label: 'Écouter la page', icon: 'musique', run: () => api.cmd('listen.page', { keyboard: true }) } : null,
+      snap.chromium ? { label: 'Écouter la sélection', icon: 'musique', run: () => api.cmd('listen.selection', { keyboard: true }) } : null,
       snap.chromium ? { label: 'S’inspirer d’un élément (fiche de style)', icon: 'art', run: () => api.cmd('style.pick') } : null,
       snap.chromium ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
       snap.chromium ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,

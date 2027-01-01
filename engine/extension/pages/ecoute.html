@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Lecture à voix haute</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="ecoute.css">
+</head>
+<body>
+  <div id="bar" role="region" aria-label="Lecture à voix haute">
+    <button id="prev" class="ico" aria-label="Phrase précédente" title="Phrase précédente (←)"></button>
+    <button id="play" class="ico main" aria-label="Lire" title="Lire ou mettre en pause (Espace)"></button>
+    <button id="next" class="ico" aria-label="Phrase suivante" title="Phrase suivante (→)"></button>
+    <button id="what" title="Aller à l’onglet"><b id="title"></b><span id="left"></span></button>
+    <button id="back" hidden>Revenir au texte</button>
+    <select id="speed" aria-label="Vitesse" title="Vitesse"></select>
+    <select id="voice" aria-label="Voix" title="Voix"></select>
+    <button id="close" class="ico" aria-label="Arrêter la lecture" title="Arrêter (Échap)"></button>
+  </div>
+  <div id="notice" role="alert" hidden><span id="why"></span><button id="add">Ajouter une voix dans Windows</button><button id="anyway">Lire quand même</button></div>
+  <i id="done"></i>
+  <script type="module" src="ecoute.js"></script>
+</body>
+</html>

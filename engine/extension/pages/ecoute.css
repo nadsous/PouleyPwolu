@@ -1,0 +1,22 @@
+html, body { height: auto; overflow: hidden; background: var(--panel); }
+#bar { display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 10px; }
+button, select { font: 600 13px 'Onest', sans-serif; color: var(--text); background: none; border: 0; border-radius: 9px; cursor: pointer; }
+button:focus-visible, select:focus-visible { outline-offset: -2px; }
+.ico { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; }
+.ico svg { width: 17px; height: 17px; }
+.ico.main { width: 38px; height: 38px; margin: 0 2px; border-radius: 50%; background: var(--yellow); color: #17140a; }
+.ico:disabled { opacity: .35; cursor: default; }
+#what { flex: 1; min-width: 60px; height: 42px; padding: 0 8px; text-align: left; display: grid; align-content: center; gap: 1px; }
+#what b, #what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#what b { color: var(--bright); font-size: 13.5px; }
+#what span { font-weight: 400; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#back { flex: none; height: 30px; padding: 0 11px; background: var(--elev); color: var(--yellow); }
+select { flex: none; height: 32px; padding: 0 6px; }
+#speed { width: 70px; }
+#voice { width: 128px; text-overflow: ellipsis; }
+#notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 14px 12px; font-size: 13px; color: var(--bright); }
+#notice span { flex: 1; min-width: 200px; }
+#notice button { height: 30px; padding: 0 11px; background: var(--elev); color: var(--bright); }
+#done { position: fixed; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--yellow); transform-origin: left; transform: scaleX(0); }
+@media (hover: hover) { .ico:not(.main):not(:disabled):hover, #what:hover, select:hover { background: var(--elev); } }
+@media (max-width: 520px) { #voice, #prev { display: none; } }

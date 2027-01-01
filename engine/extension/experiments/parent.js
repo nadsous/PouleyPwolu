@@ -715,6 +715,41 @@ function sizeNest(id, height) {
   b.browser.focus();
 }
 
+// Lecteur de la lecture à voix haute, posé en bas de la page (pages/ecoute.html). Un seul à la fois.
+let player = null; // { win, root, browser }
+function closePlayer(now = false) {
+  const p = player;
+  if (!p) return;
+  player = null;
+  p.root.removeAttribute("open");
+  // La voix s'arrête tout de suite ; seule l'image s'efface.
+  if (now || p.win.closed) return p.root.remove();
+  if (p.win.document.activeElement === p.browser) p.win.gBrowser.selectedBrowser.focus();
+  p.win.setTimeout(() => p.root.remove(), 130);
+}
+function openPlayer(win, extension, { keyboard }) {
+  closePlayer(true);
+  const doc = win.document;
+  const root = doc.createElementNS(HTML_NS, "div");
+  root.id = "pouley-player";
+  root.toggleAttribute("instant", !!keyboard);
+  const browser = doc.createXULElement("browser");
+  root.append(browser);
+  doc.getElementById("tabbrowser-tabbox").append(root);
+  player = { win, root, browser, keyboard };
+  win.addEventListener("unload", () => { if (player?.root === root) player = null; }, { once: true });
+  mountBar(win, extension, "pages/ecoute.html", 0, { overlay: browser, stack: root }).catch(() => { if (player?.root === root) closePlayer(true); });
+}
+function sizePlayer(height) {
+  if (!player) return;
+  const { root, browser, keyboard } = player;
+  browser.style.height = `${Math.max(56, Math.min(420, height))}px`;
+  if (root.hasAttribute("open")) return;
+  root.getBoundingClientRect();
+  root.setAttribute("open", "true");
+  if (keyboard) browser.focus();
+}
+
 // Serveur de développement : cette machine seulement.
 const LOCAL_HOST = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|::1)$/i;
 
@@ -1964,6 +1999,14 @@ this.pouleyPrivate = class extends ExtensionAPI {
           }
           const { require } = ChromeUtils.importESModule("resource://devtools/shared/loader/Loader.sys.mjs");
           await require("devtools/client/responsive/manager").toggle(tab.documentGlobal, tab, { trigger: "menu" });
+        },
+
+        async player(windowId, task, data) {
+          if (task === "open") openPlayer(oneWindow(context, windowId), extension, data);
+          else if (task === "close") closePlayer();
+          else if (task === "size") sizePlayer(Number(data.height) || 0);
+          else Cc["@mozilla.org/uriloader/external-protocol-service;1"].getService(Ci.nsIExternalProtocolService)
+            .getProtocolHandlerInfo("ms-settings").launchWithURI(Services.io.newURI("ms-settings:speech"));
         },
 
         // Photo d'un rectangle du document, même hors de l'écran. Renvoie un PNG.

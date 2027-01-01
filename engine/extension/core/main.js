@@ -212,7 +212,7 @@ function protectedTab(id, rec) {
   }
   const split = snapshotExtra.split;
   return rec.keepAwake || rec.pinned || rec.url.startsWith('pouley://projets') || id === currentTabId ||
-    rt?.audible || rt?.floating || rt?.loading || rt?.edited ||
+    rt?.audible || rt?.listening || rt?.floating || rt?.loading || rt?.edited ||
     (split && [split.a, split.b, split.c].includes(id));
 }
 
