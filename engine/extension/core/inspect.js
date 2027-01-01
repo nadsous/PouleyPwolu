@@ -8,6 +8,7 @@ import { detect, GLOBAL_PATHS } from './techdetect.js';
 import { pouleyAnalyze } from './analyze-page.js';
 import * as aiDetect from './ai-detect.js';
 import { MENU as LISTEN, menu } from './ecoute.js';
+import { MENU as TRANSLATE } from './traduire.js';
 import { store, commands, runtime, byChrome, findTab, current, sendUi, scheduleBroadcast } from './main.js';
 
 const S = () => store.state.settings;
@@ -412,7 +413,7 @@ const MENU = [
 ];
 function createMenus() {
   chrome.contextMenus.removeAll(() => {
-    menu(LISTEN);
+    menu([...TRANSLATE, ...LISTEN]);
     for (const m of MENU) chrome.contextMenus.create({ ...m, documentUrlPatterns: ['http://*/*', 'https://*/*'] }, () => void chrome.runtime.lastError);
   });
 }

@@ -371,12 +371,15 @@ Object.assign(commands, {
   'shot.region': () => takeShot('region'),
   'shot.cancel': () => null,
   // Bouton « … » de l'adresse : les outils que la barre étroite ne peut pas montrer.
-  'page.tools': () => {
+  'page.tools': async () => {
+    const port = menuPort();
     const recId = current();
     const f = recId && findTab(recId);
     if (!f) return;
     const rt = runtime.get(recId) || {};
     const web = /^https?:|^file:/.test(f.rec.url || '');
+    // Une page encore en chargement peut tarder à dire sa langue : le menu n'attend pas.
+    const translate = web && !rt.floating ? await Promise.race([translateMenu(), new Promise((done) => setTimeout(done, 350))]) : null;
     popupMenu([
       rt.floating ? null : { label: 'Capture d’écran…', sublabel: 'Ctrl+Maj+S', submenu: [
         { label: 'Zone visible', click: () => takeShot('visible') },
@@ -384,13 +387,15 @@ Object.assign(commands, {
         { label: 'Sélectionner une zone', click: () => takeShot('region') },
         { label: 'Un élément précis', click: () => takeShot('element') },
       ] },
+      translate || null,
+      web && !rt.floating ? { label: 'Écouter la page', click: () => commands['listen.page']() } : null,
       web && !rt.floating ? { label: rt.penOn ? 'Ranger le stylo' : 'Écrire sur la page', sublabel: 'Ctrl+Maj+D', click: () => penToggle() } : null,
       web && !rt.floating ? { label: 'S’inspirer d’un élément', click: () => commands['style.pick']() } : null,
       web ? { label: 'Masquer des éléments', sublabel: 'Ctrl+Maj+H', click: () => hidePick() } : null,
       { type: 'separator' },
       { label: rt.floating ? 'Ramener dans le navigateur' : 'Superposition', sublabel: 'Ctrl+Maj+P', click: () => commands['tab.float']() },
       rt.floating ? null : { label: snapshotExtra.split ? 'Quitter le côte à côte' : 'Côte à côte', sublabel: 'Ctrl+Maj+K', click: () => commands['shortcut.run']('split') },
-    ]);
+    ], port);
   },
   'shot.menu': () => {
     if (current() == null) return;

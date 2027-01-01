@@ -4,7 +4,7 @@
   "uses": ["texte"],
   "address": "http://127.0.0.1:11434",
   "site": "https://ollama.com/download/windows",
-  "models": { "call": "models", "list": "models", "id": "name", "label": "name" },
+  "models": { "call": "models", "list": "models", "id": "name", "label": "name", "skip": "[:-]cloud$" },
   "calls": {
     "test": { "path": "/api/tags" },
     "models": { "path": "/api/tags" },

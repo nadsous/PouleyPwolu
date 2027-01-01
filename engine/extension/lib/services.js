@@ -11,6 +11,8 @@ const WHY = {
   refused: 'Sans ton accord, rien n’est envoyé.',
   address: 'L’adresse doit commencer par https://, ou par http:// sur cet ordinateur.',
   missing: 'Le service ne connaît pas cette voix ou cette fonction.',
+  model: 'Aucun modèle de texte n’est installé. Ouvre Services d’IA.',
+  empty: 'La réponse est vide. Réessaie.',
   long: 'Ce passage est trop long pour ce modèle.',
 };
 export const why = (err) => WHY[err?.code] || 'Le service a refusé la demande.';
@@ -29,7 +31,8 @@ export async function listOf(service, kind) {
   if (Array.isArray(how)) return how;
   if (!how) return [];
   const rows = dig(await call(service.id, how.call), how.list);
-  return (Array.isArray(rows) ? rows : []).map((r) => (typeof r === 'string' ? { id: r, label: r } : { id: r[how.id] ?? r.name, label: r[how.label] ?? r[how.id], sample: how.sample && r[how.sample] })).filter((r) => r.id).slice(0, 300);
+  const skip = how.skip && new RegExp(how.skip, 'i'); // modèles d'Ollama qui tournent en ligne
+  return (Array.isArray(rows) ? rows : []).map((r) => (typeof r === 'string' ? { id: r, label: r } : { id: r[how.id] ?? r.name, label: r[how.label] ?? r[how.id], sample: how.sample && r[how.sample] })).filter((r) => r.id && !skip?.test(r.id)).slice(0, 300);
 }
 export async function usageOf(service) {
   if (!service.usage) return null;

@@ -66,6 +66,8 @@ async function request({ service, own, address }, name, params = {}, { win, sign
   if (!address) throw failure("address");
   const local = isLocal(address);
   const url = new URL(address);
+  // Un modèle « cloud » d'Ollama enverrait le texte en ligne sans que rien ne le dise.
+  if (service.id === "ollama" && /[:-]cloud$/i.test(params.model || "")) throw failure("missing");
   // En clair, une clé et un texte se liraient sur le réseau : http reste sur cet ordinateur.
   if (!(url.protocol === "https:" || (url.protocol === "http:" && local))) throw failure("address");
   const text = call.counts ? amount(params[call.counts]) : 0;

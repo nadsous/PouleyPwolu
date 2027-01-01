@@ -1,7 +1,7 @@
 // Paramètres › Services d'IA. Les clés partent dans le navigateur et n'en reviennent jamais.
 import { ask, call, listOf, usageOf, why, number } from '../lib/services.js';
 
-const USES = { voix: 'Voix', texte: 'Texte' };
+const USES = { voix: 'Voix', texte: 'Texte', traduction: 'Traduction' };
 const $ = (s, root = document) => root.querySelector(s);
 const state = await ask('list');
 const { ecouteReglages: reading = {} } = await chrome.storage.local.get('ecouteReglages');
@@ -9,7 +9,7 @@ const cards = new Map();
 const tested = new Set(); // un serveur local n'est vert qu'après avoir répondu
 
 function defaults() {
-  $('#defaults').replaceChildren(...Object.entries(USES).map(([use, label]) => {
+  $('#defaults').replaceChildren(...Object.entries(USES).filter(([use]) => state.services.filter((s) => s.uses.includes(use)).length > 1).map(([use, label]) => {
     const row = document.createElement('label');
     const select = document.createElement('select');
     for (const s of state.services.filter((x) => x.uses.includes(use))) {

@@ -771,7 +771,9 @@ export const snapshotExtra = {};
 // Menus contextuels : construits ici comme dans main.js, dessinés par la barre.
 const menus = new Map();
 let callerPort = null; // port de l'écran dont la commande est en cours (partie synchrone)
-function popupMenu(template) {
+// Un menu préparé après une attente garde l'écran qui l'a demandé : menuPort() avant d'attendre.
+export const menuPort = () => callerPort;
+function popupMenu(template, asker) {
   const menuId = uid('m');
   const handlers = new Map();
   const serialize = (items) => items.filter(Boolean).map((it, i) => {
@@ -784,7 +786,7 @@ function popupMenu(template) {
   menus.clear();
   menus.set(menuId, handlers);
   // Seul l'écran qui a demandé le menu le dessine (la barre, une page, un panneau).
-  const port = callerPort;
+  const port = asker || callerPort;
   if (port) { try { port.postMessage({ type: 'event', channel: 'menu', payload: { menuId, items } }); } catch {} } else sendUi('menu', { menuId, items });
 }
 

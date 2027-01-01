@@ -2009,6 +2009,13 @@ this.pouleyPrivate = class extends ExtensionAPI {
           catch (e) { if (!e.code) console.error("[services]", e); return { error: typeof e.code === "string" ? e.code : "invalid" }; }
         },
 
+        // Traduction sur l'ordinateur (experiments/traduction.sys.mjs).
+        async translation(task, data, tabId) {
+          const { translation } = ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/traduction.sys.mjs");
+          try { return { value: (await translation(task, data, tabId == null ? null : tabManager.get(tabId).browser)) ?? null }; }
+          catch (e) { if (!e.code) console.error("[traduction]", e); return { error: typeof e.code === "string" ? e.code : "failed" }; }
+        },
+
         async player(windowId, task, data) {
           if (task === "open") openPlayer(oneWindow(context, windowId), extension, data);
           else if (task === "close") closePlayer();

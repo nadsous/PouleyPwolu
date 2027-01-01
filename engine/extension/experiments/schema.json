@@ -141,6 +141,11 @@
         { "name": "task", "type": "string", "enum": ["list", "set", "key", "default", "call", "stop", "forget-tab"] },
         { "name": "data", "type": "object", "additionalProperties": { "type": "any" }, "optional": true, "default": {} }
       ] },
+      { "name": "translation", "type": "function", "async": true, "parameters": [
+        { "name": "task", "type": "string", "enum": ["languages", "size", "text", "page", "restore", "info", "never"] },
+        { "name": "data", "type": "object", "additionalProperties": { "type": "any" }, "optional": true, "default": {} },
+        { "name": "tabId", "type": "integer", "optional": true }
+      ] },
       { "name": "player", "type": "function", "async": true, "parameters": [
         { "name": "windowId", "type": "integer" }, { "name": "task", "type": "string", "enum": ["open", "close", "size", "voices"] },
         { "name": "data", "type": "object", "additionalProperties": { "type": "any" }, "optional": true, "default": {} }

@@ -1,6 +1,6 @@
 {
   "label": "Cet ordinateur",
-  "about": "Voix installées dans Windows. Gratuit, sans compte, et rien ne sort de ton PC.",
-  "uses": ["voix"],
+  "about": "Voix installées dans Windows et traducteur de Firefox. Gratuit, sans compte, et rien ne sort de ton PC.",
+  "uses": ["voix", "traduction"],
   "builtin": true
 }

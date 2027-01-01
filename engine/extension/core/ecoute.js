@@ -19,7 +19,7 @@ let heard = null; // { recId, tabId, windowId, frameId } ; recId est vide pour l
 let state = null; // ce que le lecteur dit de lui-même, pour le mini-lecteur
 
 // Mot de passe ou carte bancaire visibles : le texte ne part jamais vers un service.
-const guarded = () => [...document.querySelectorAll('input[type="password"], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]')].some((e) => e.checkVisibility({ visibilityProperty: true }));
+export const guarded = () => [...document.querySelectorAll('input[type="password"], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]')].some((e) => e.checkVisibility({ visibilityProperty: true }));
 
 // Langue absente ou fausse : Firefox la reconnaît sur place, rien n'est envoyé.
 async function language(sentences, said) {
@@ -67,6 +67,12 @@ async function show(text, who, keyboard) {
   const rt = runtime.get(who.recId);
   if (rt) rt.listening = true;
   await P.player(who.windowId, 'open', { keyboard });
+}
+
+// Un texte sans page : une traduction, une note. Il n'est gardé nulle part.
+export async function listenText({ text, lang, title, windowId, tabIncognito = false }) {
+  const sentences = self.PouleyArticle.sentences(text, lang).map((s) => ({ t: self.PouleyArticle.spoken(text.slice(s.start, s.end)), l: lang })).filter((s) => s.t);
+  if (sentences.length) await show({ title, lang, sentences, private: tabIncognito }, { recId: null, tabId: null, windowId }, false);
 }
 
 function free() {

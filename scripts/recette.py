@@ -21,6 +21,8 @@ ACTEUR = '''export class PouleyRecetteChild extends JSWindowActorChild {
   async receiveMessage({ data: { code, args } }) {
     const win = this.contentWindow;
     const box = Cu.Sandbox(win, { sandboxPrototype: win, wantXrays: false, sameZoneAs: win });
+    // __root(élément) : son calque, même fermé, comme les bulles de PouleyPwolu.
+    Cu.exportFunction((e) => e.openOrClosedShadowRoot, box, { defineAs: '__root' });
     const user = win.windowUtils.setHandlingUserInput(true);
     try { return await Cu.evalInSandbox(`(async () => { const r = await (${code})(...JSON.parse(${JSON.stringify(args)})); return JSON.stringify(r ?? null); })()`, box); }
     catch (e) { return JSON.stringify({ __erreur: String(e && e.message || e) + ' ' + String(e && e.stack || '').split('\\n')[0] }); }
@@ -113,6 +115,7 @@ def lancer(nom, routes=None, prefs=(), ajouts=None, remplace=None, visible=False
             http.shutdown()
             if len(sys.argv) > 1:
                 shutil.copytree(profile / 'captures', sys.argv[1], dirs_exist_ok=True)
+                (Path(sys.argv[1]) / 'console.txt').write_text(output, encoding='utf-8')
         for line in output.splitlines():
             if 'POULEY_NOTE' in line:
                 print(line[line.index('POULEY_NOTE') + 12:].strip().strip('"'))
