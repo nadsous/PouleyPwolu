@@ -1,9 +1,9 @@
 // Inspecteur (vie privée, technos, charte graphique) et détecteur d'IA, dans Chromium.
-// Repris de src/main/main.js : le rapport de vie privée se remplit en observant les
-// requêtes (chrome.webRequest, sans les modifier : le blocage est fait par le bouclier,
-// lib/shield.js). L'inspecteur s'affiche dans un panneau à droite de la page.
-import { classify, shouldBlock, siteOf } from '../lib/trackers.js';
-import { newReport, summarize, addUnique } from './privacy.js';
+// Repris de src/main/main.js : le rapport de vie privée suit en direct la page et les traqueurs
+// connus (chrome.webRequest, sans rien modifier : le blocage est fait par le bouclier,
+// lib/shield.js), puis se complète quand on l'ouvre. L'inspecteur s'affiche dans un panneau à droite de la page.
+import { classify, shouldBlock, siteOf, trackerPatterns } from '../lib/trackers.js';
+import { newReport, summarize, addUnique, readResources } from './privacy.js';
 import { detect, GLOBAL_PATHS } from './techdetect.js';
 import { pouleyAnalyze } from './analyze-page.js';
 import * as aiDetect from './ai-detect.js';
@@ -56,53 +56,36 @@ function recordBlocked(chromeId, report, hit, type) {
 // En-têtes de la page affichée (contrôle avant mise en ligne, core/audit.js).
 export const headersOf = (chromeId) => reports.get(chromeId)?.headers || {};
 
-const FILTER = { urls: ['<all_urls>'] };
-const seen = new Map(); // requestId -> id d'onglet (requête déjà comptée comme bloquée)
+const PAGE = { urls: ['<all_urls>'], types: ['main_frame'] };
+// Tout ce qui n'est pas la page elle-même, chez un traqueur connu : le moteur trie les adresses,
+// les autres requêtes ne réveillent jamais l'extension. Le reste du rapport se calcule à son ouverture.
+const TRACKED = { urls: trackerPatterns(), types: ['script', 'image', 'imageset', 'xmlhttprequest', 'sub_frame', 'ping', 'beacon', 'media', 'websocket', 'stylesheet', 'font', 'object', 'other'] };
 
 chrome.webRequest.onBeforeRequest.addListener((d) => {
   if (d.tabId < 0) return;
-  if (d.type === 'main_frame') {
-    let u = null;
-    try { u = new URL(d.url); } catch {}
-    if (u && /^https?:$/.test(u.protocol)) reports.set(d.tabId, newReport(d.url, siteOf(u.hostname)));
-    else reports.delete(d.tabId);
-    setBlocked(d.tabId);
-    return;
-  }
-  if (!/^(https?|wss?):/.test(d.url)) return;
-  const report = reports.get(d.tabId);
-  if (!report) return;
-  let reqSite = '';
-  try { reqSite = siteOf(new URL(d.url).hostname); } catch {}
-  const thirdParty = reqSite !== report.site;
-  if (thirdParty && reqSite) report.thirdParties[reqSite] = (report.thirdParties[reqSite] || 0) + 1;
-  const hit = thirdParty ? classify(d.url) : null;
-  if (!hit) return;
-  if (shouldBlock(hit, S().shieldLevel)) {
-    seen.set(d.requestId, d.tabId);
-    recordBlocked(d.tabId, report, hit, d.type);
-  } else {
-    addUnique(report.allowedTrackers, hit.domain, 40);
-  }
-}, FILTER);
+  let u = null;
+  try { u = new URL(d.url); } catch {}
+  if (u && /^https?:$/.test(u.protocol)) reports.set(d.tabId, newReport(d.url, siteOf(u.hostname)));
+  else reports.delete(d.tabId);
+  setBlocked(d.tabId);
+}, PAGE);
 
-// Requêtes bloquées par une autre règle (extension anti-pub installée…) : comptées aussi.
-chrome.webRequest.onErrorOccurred.addListener((d) => {
-  const known = seen.delete(d.requestId);
-  if (known || d.tabId < 0 || d.error !== 'net::ERR_BLOCKED_BY_CLIENT' || d.type === 'main_frame') return;
+chrome.webRequest.onBeforeRequest.addListener((d) => {
   const report = reports.get(d.tabId);
   if (!report) return;
-  const hit = classify(d.url);
-  let domain = '';
-  try { domain = new URL(d.url).hostname; } catch {}
-  recordBlocked(d.tabId, report, hit || { domain, category: 'ads' }, d.type);
-}, FILTER);
+  const site = siteOf(new URL(d.url).hostname);
+  const hit = site === report.site ? null : classify(d.url);
+  if (!hit) return;
+  report.thirdParties[site] = (report.thirdParties[site] || 0) + 1;
+  if (shouldBlock(hit, S().shieldLevel)) recordBlocked(d.tabId, report, hit, d.type);
+  else addUnique(report.allowedTrackers, hit.domain, 40);
+}, TRACKED);
+
 chrome.webRequest.onCompleted.addListener((d) => {
-  seen.delete(d.requestId);
-  if (d.type === 'main_frame' && d.url.startsWith('http:') && !/^http:\/\/(localhost|127\.|\[::1\])/.test(d.url)) {
+  if (d.url.startsWith('http:') && !/^http:\/\/(localhost|127\.|\[::1\])/.test(d.url)) {
     raiseAlert(d.tabId, 'http', 'Connexion non chiffrée : ce que tu tapes sur ce site peut être lu en chemin.');
   }
-}, FILTER);
+}, PAGE);
 
 const headerMap = (list) => {
   const out = {};
@@ -117,37 +100,62 @@ const KEEP_API = ['server', 'x-powered-by', 'x-runtime', 'x-aspnet-version', 'x-
 chrome.webRequest.onHeadersReceived.addListener((d) => {
   const report = reports.get(d.tabId);
   if (!report) return;
-  const names = (d.responseHeaders || []).filter((x) => x.name.toLowerCase() === 'set-cookie').map((x) => String(x.value).split('=')[0].trim());
-  if (d.type === 'main_frame') {
-    report.headers = headerMap(d.responseHeaders);
-    delete report.headers['set-cookie'];
-    for (const n of names) addUnique(report.cookies.firstParty, n);
-    return;
-  }
-  let reqSite = '';
-  try { reqSite = siteOf(new URL(d.url).hostname); } catch {}
-  // Appels d'API du site (fetch / XHR) : les en-têtes qui trahissent le backend.
-  if (reqSite === report.site && (d.type === 'xmlhttprequest' || d.type === 'other')) {
-    const headers = headerMap(d.responseHeaders);
-    for (const key of KEEP_API) {
-      if (!headers[key]) continue;
-      const vals = report.apiHeaders[key] || (report.apiHeaders[key] = []);
-      if (!vals.includes(headers[key]) && vals.length < 6) vals.push(headers[key]);
-    }
-    if (/json/i.test(headers['content-type'] || '') && report.apiPaths.length < 12) {
-      try { const p = new URL(d.url).pathname; if (!report.apiPaths.includes(p)) report.apiPaths.push(p); } catch {}
-    }
-  }
-  if (names.length && reqSite && reqSite !== report.site) {
-    // Cookies tiers bloqués par Chromium (réglage « cookies tiers ») : ils ne sont pas enregistrés.
-    if (S().blockThirdPartyCookies) report.cookies.thirdPartyBlocked += names.length;
-    else for (const n of names) addUnique(report.cookies.thirdPartyAllowed, `${reqSite} · ${n}`);
-  } else {
-    for (const n of names) addUnique(report.cookies.firstParty, n);
-  }
-}, FILTER, ['responseHeaders']);
+  report.headers = headerMap(d.responseHeaders);
+  delete report.headers['set-cookie'];
+}, PAGE, ['responseHeaders']);
 
-chrome.tabs.onRemoved.addListener((chromeId) => reports.delete(chromeId));
+// Appels d'API du site (fetch / XHR) : leurs en-têtes trahissent le backend. Lus seulement dans
+// l'onglet dont l'inspecteur est ouvert.
+const apiWatch = new Map(); // id d'onglet -> écouteur
+function watchApi(chromeId) {
+  if (apiWatch.has(chromeId)) return;
+  const listen = (d) => {
+    const report = reports.get(d.tabId);
+    if (!report || siteOf(new URL(d.url).hostname) !== report.site) return;
+    const headers = headerMap(d.responseHeaders);
+    for (const key of KEEP_API) if (headers[key]) addUnique(report.apiHeaders[key] ||= [], headers[key], 6);
+  };
+  apiWatch.set(chromeId, listen);
+  chrome.webRequest.onHeadersReceived.addListener(listen, { urls: ['<all_urls>'], types: ['xmlhttprequest'], tabId: chromeId }, ['responseHeaders']);
+}
+function unwatchApi(chromeId) {
+  const listen = apiWatch.get(chromeId);
+  if (listen) chrome.webRequest.onHeadersReceived.removeListener(listen);
+  apiWatch.delete(chromeId);
+}
+
+// Ressources chargées par la page et ses cadres, telles que Firefox les a déjà notées.
+const RESOURCE_MAX = 250; // limite de Firefox par cadre
+async function resourcesOf(chromeId) {
+  const frames = await chrome.scripting.executeScript({
+    target: { tabId: chromeId, allFrames: true },
+    func: () => performance.getEntriesByType('resource').map((e) => [e.name, e.initiatorType, e.contentType || '']),
+  }).catch(() => []);
+  const lists = frames.map((f) => f.result || []);
+  return { list: lists.flat(), full: lists.some((l) => l.length >= RESOURCE_MAX) };
+}
+
+// Complète le rapport suivi en direct (traqueurs, empreinte) : domaines tiers, appels d'API et
+// cookies tiers. Les traqueurs sont déjà comptés, même quand ils ont été bloqués.
+async function completeReport(report, chromeId, storeId) {
+  const { list, full } = await resourcesOf(chromeId);
+  const found = readResources(list, report.site);
+  const thirdParties = { ...report.thirdParties };
+  for (const [site, n] of Object.entries(found.thirdParties)) thirdParties[site] = (thirdParties[site] || 0) + n;
+  const cookies = { firstParty: [], thirdPartyBlocked: !!S().blockThirdPartyCookies, thirdPartyAllowed: [] };
+  if (!cookies.thirdPartyBlocked) {
+    await Promise.all(Object.keys(thirdParties).slice(0, 40).map(async (domain) => {
+      const jar = await chrome.cookies.getAll({ domain, storeId, partitionKey: {} }).catch(() => []);
+      for (const c of jar) {
+        const top = c.partitionKey?.topLevelSite;
+        if (!top || siteOf(new URL(top).hostname) === report.site) addUnique(cookies.thirdPartyAllowed, `${domain} · ${c.name}`);
+      }
+    }));
+  }
+  return { ...report, thirdParties, apiPaths: found.apiPaths, cookies, partial: full };
+}
+
+chrome.tabs.onRemoved.addListener((chromeId) => { reports.delete(chromeId); unwatchApi(chromeId); });
 
 // Sondes d'empreinte (content/probes.js) et permissions demandées par le site.
 const PROBE_MESSAGES = {
@@ -192,10 +200,12 @@ async function inspect(recId = current()) {
   } catch (err) {
     page = { error: String(err && err.message || err) };
   }
-  const report = reports.get(chromeId) || newReport(url, siteOf(new URL(url).hostname));
-  let jarCookies = [];
-  try { jarCookies = (await chrome.cookies.getAll({ url })).map((c) => c.name); } catch {}
-  const cookies = [...new Set([...report.cookies.firstParty, ...jarCookies, ...((page.storage && page.storage.jsCookies) || [])])];
+  const storeId = tab.cookieStoreId;
+  const report = await completeReport(reports.get(chromeId) || newReport(url, siteOf(new URL(url).hostname)), chromeId, storeId);
+  // Cookies du site, dans la session de l'onglet (conteneur ou fenêtre privée).
+  const jar = await chrome.cookies.getAll({ url, storeId }).catch(() => []);
+  report.cookies.firstParty = jar.map((c) => c.name);
+  const cookies = [...new Set([...report.cookies.firstParty, ...((page.storage && page.storage.jsCookies) || [])])];
   const tech = detect({ headers: report.headers, apiHeaders: report.apiHeaders, apiPaths: report.apiPaths, cookies, page });
   const privacy = summarize(report, { techs: tech.techs, formFields: page.formFields, insecureForm: page.insecureForm, storage: page.storage });
   privacy.cookieNames = cookies.slice(0, 80);
@@ -334,6 +344,7 @@ export async function showPanel(recId, kind, tab, layout = 'panel', { quiet = fa
   try {
     await chrome.scripting.executeScript({ target: { tabId: chromeId }, func: framePanel, args: [src, layout] });
     panels.set(chromeId, { kind, tab });
+    if (kind === 'inspector') watchApi(chromeId);
     return true;
   } catch {
     if (!quiet) sendUi('toast', { text: 'Rien à inspecter sur cette page : ouvre un site web.' });
@@ -343,6 +354,7 @@ export async function showPanel(recId, kind, tab, layout = 'panel', { quiet = fa
 
 async function closePanel(chromeId) {
   panels.delete(chromeId);
+  unwatchApi(chromeId);
   await chrome.scripting.executeScript({ target: { tabId: chromeId }, func: framePanel, args: [null] }).catch(() => {});
 }
 

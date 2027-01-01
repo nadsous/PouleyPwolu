@@ -424,7 +424,16 @@ async function refreshBadges() {
   for (const [k, v] of next) extBadges.set(k, v);
   scheduleBroadcast();
 }
-setInterval(() => { ready.then(refreshBadges).catch(() => {}); }, 3000);
+// Relus toutes les 3 s, seulement quand une fenêtre du navigateur est devant.
+let badgeTimer = 0;
+async function watchBadges() {
+  await ready;
+  const on = (await chrome.windows.getAll()).some((w) => w.focused);
+  if (on && !badgeTimer) { refreshBadges().catch(() => {}); badgeTimer = setInterval(() => refreshBadges().catch(() => {}), 3000); }
+  if (!on && badgeTimer) { clearInterval(badgeTimer); badgeTimer = 0; refreshBadges().catch(() => {}); }
+}
+chrome.windows.onFocusChanged.addListener(watchBadges);
+watchBadges();
 chrome.tabs.onActivated.addListener(() => ready.then(refreshBadges));
 
 // ─────────────────────────────────────────────────────────────────────────────
