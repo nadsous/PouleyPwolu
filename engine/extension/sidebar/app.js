@@ -155,8 +155,13 @@
 
     const cur = current();
     const rt = cur ? rtOf(cur.rec.id) : {};
-    $('#btn-back').disabled = !rt.canGoBack;
-    $('#btn-forward').disabled = !rt.canGoForward;
+    // Un bouton désactivé sous le focus le laisserait filer : le clavier passe au voisin
+    // encore utilisable (Précédent ↔ Suivant, sinon Recharger).
+    const back = $('#btn-back'), fwd = $('#btn-forward');
+    const held = document.hasFocus() && [back, fwd].includes(document.activeElement) ? document.activeElement : null;
+    back.disabled = !rt.canGoBack;
+    fwd.disabled = !rt.canGoForward;
+    if (held?.disabled) ([back, fwd].find((b) => !b.disabled) || $('#btn-reload')).focus({ preventScroll: true });
     setHtml($('#btn-reload'), rt.loading
       ? `<svg viewBox="0 0 24 24">${I.raw('x')}</svg>`
       : `<svg viewBox="0 0 24 24">${I.raw('rafraichir')}</svg>`);

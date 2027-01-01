@@ -6,6 +6,13 @@
       "name": "onBrowserCommand",
       "type": "function",
       "parameters": [{ "name": "name", "type": "string" }]
+    }, {
+      "name": "onHistoryState",
+      "type": "function",
+      "parameters": [
+        { "name": "tabId", "type": "integer" }, { "name": "canGoBack", "type": "boolean" },
+        { "name": "canGoForward", "type": "boolean" }
+      ]
     }],
     "functions": [
       { "name": "isSecurePage", "type": "function", "async": true, "parameters": [
@@ -41,6 +48,7 @@
       { "name": "readDownload", "type": "function", "async": true, "parameters": [{ "name": "path", "type": "string" }] },
       { "name": "getAccessLog", "type": "function", "async": true, "parameters": [] },
       { "name": "canRest", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }] },
+      { "name": "getHistoryState", "type": "function", "async": true, "parameters": [{ "name": "tabId", "type": "integer" }] },
       { "name": "spotifySession", "type": "function", "async": true, "parameters": [{ "name": "action", "type": "string" }] },
       { "name": "isMcpSession", "type": "function", "async": true, "parameters": [] },
       {

@@ -106,9 +106,11 @@ async function floatCommand({ windowId, name, arg }) {
   switch (name) {
     case 'info': {
       const tab = rt.chromeId != null ? await chrome.tabs.get(rt.chromeId).catch(() => null) : null;
+      // Lu dans Gecko : le tabs.onUpdated de flottant.js peut arriver avant onHistoryState.
+      const nav = tab && P ? await P.getHistoryState(tab.id).catch(() => null) : null;
       return f && {
         title: f.rec.title || f.rec.url, url: f.rec.url, favicon: (tab && tab.favIconUrl) || f.rec.favicon || null,
-        opacity: rt.floatOpacity ?? 1, canGoBack: rt.canGoBack !== false,
+        opacity: rt.floatOpacity ?? 1, canGoBack: nav ? nav.canGoBack : !!rt.canGoBack,
       };
     }
     case 'opacity':
