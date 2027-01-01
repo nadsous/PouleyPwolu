@@ -8,6 +8,7 @@ import './core/inspect.js';
 import './core/audit.js';
 import './core/system.js';
 import './core/tools.js';
+import './core/inspiration.js';
 import './core/features.js';
 import './core/dev.js';
 import './core/json.js';

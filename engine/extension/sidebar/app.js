@@ -871,6 +871,7 @@
       inChromiumBar() ? { label: 'Historique', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://historique' }) } : null,
       inChromiumBar() ? { label: 'Téléchargements', icon: 'oeuf', run: () => api.cmd('tab.new', { url: 'pouley://telechargements' }) } : null,
       snap.chromium ? { label: snap.bugTab ? 'Terminer le rapport de bug' : 'Signaler un bug sur cette page', icon: 'page', run: () => api.cmd('bug.toggle') } : null,
+      snap.chromium ? { label: 'S’inspirer d’un élément (fiche de style)', icon: 'art', run: () => api.cmd('style.pick') } : null,
       snap.chromium ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
       snap.chromium ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,
       snap.chromium ? { label: 'Vider le cache du site et recharger', icon: 'effacer', run: () => api.cmd('dev.hardReload') } : null,
@@ -891,6 +892,7 @@
       { label: 'Capture d’écran : zone visible', icon: 'capture', run: () => api.cmd('shot.capture', { mode: 'visible' }) },
       { label: 'Capture d’écran : page entière', icon: 'page', run: () => api.cmd('shot.capture', { mode: 'full' }) },
       { label: 'Capture d’écran : sélectionner une zone', icon: 'selection', run: () => setTimeout(startRegionShot, 120) },
+      snap.chromium ? { label: 'Capture d’écran : un élément précis', icon: 'selection', run: () => api.cmd('shot.capture', { mode: 'element' }) } : null,
       { label: 'Mettre le site en superposition / le ramener', icon: 'superposition', run: () => api.cmd('tab.float') },
       { label: 'Mettre côte à côte avec un autre site', icon: 'cote', run: () => setTimeout(() => openPalette('split'), 120) },
       { label: 'Quitter le côte à côte', icon: 'cote', run: () => api.cmd('split.end') },
@@ -3047,7 +3049,7 @@
     content.classList.remove('flash');
     void content.offsetWidth;
     content.classList.add('flash');
-    const what = s.mode === 'full' ? 'Page entière' : s.mode === 'region' ? 'Zone' : 'Zone visible';
+    const what = s.mode === 'element' ? 'Photo de l’élément' : s.mode === 'full' ? 'Page entière' : s.mode === 'region' ? 'Zone' : 'Zone visible';
     toast(`${what} ${s.copied ? "copiée dans le presse-papiers et " : ""}enregistrée dans ${snap && snap.chromium ? 'Téléchargements' : 'Images'} › PouleyPwolu (${s.width} × ${s.height}).`, {
       title: 'Capture d’écran',
       timeout: 5000,

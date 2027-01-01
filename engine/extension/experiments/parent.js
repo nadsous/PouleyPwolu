@@ -1966,6 +1966,22 @@ this.pouleyPrivate = class extends ExtensionAPI {
           await require("devtools/client/responsive/manager").toggle(tab.documentGlobal, tab, { trigger: "menu" });
         },
 
+        // Photo d'un rectangle du document, même hors de l'écran. Renvoie un PNG.
+        async snapshot(tabId, rect) {
+          const { browser } = tabManager.get(tabId);
+          const win = browser.ownerDocument.defaultView;
+          // Un canvas ne dépasse pas 16 384 px de côté : au-delà, l'image est réduite.
+          const scale = Math.min(rect.dpr, 16000 / rect.width, 16000 / rect.height);
+          const bmp = await browser.browsingContext.currentWindowGlobal.drawSnapshot(
+            new win.DOMRect(rect.x, rect.y, rect.width, rect.height), scale, "rgb(255,255,255)");
+          const canvas = win.document.createElementNS(HTML_NS, "canvas");
+          canvas.width = bmp.width;
+          canvas.height = bmp.height;
+          canvas.getContext("2d").drawImage(bmp, 0, 0);
+          bmp.close();
+          return canvas.toDataURL("image/png");
+        },
+
         // Appelé par pages/ecrans.js seulement : les vues vivent et meurent avec cette page.
         async screens(task, data) {
           if (task === "open") {
