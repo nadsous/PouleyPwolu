@@ -1776,6 +1776,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
         },
 
         async init() {
+          const FILES = "internal:fileSchemeAllowed";
           if (extension.id !== ADDON_ID) throw new context.cloneScope.Error("Réservé à PouleyPwolu");
           // Manifest V3 : Firefox n'accorde pas d'office l'accès aux sites ; l'extension
           // intégrée en a besoin pour son bouclier, son inspecteur et ses raccourcis.
@@ -1784,6 +1785,11 @@ this.pouleyPrivate = class extends ExtensionAPI {
             const missing = origins.filter((o) => !extension.allowedOrigins.subsumes(new MatchPattern(o === "<all_urls>" ? "*://*/*" : o)));
             if (missing.length) {
               await lazy.ExtensionPermissions.add(extension.id, { permissions: [], origins }, extension);
+            }
+            // Fichiers de l'ordinateur (visionneuse JSON, raccourcis, stylo) : Firefox demande un
+            // accord de plus, que l'utilisateur ne peut pas donner à une extension intégrée.
+            if (!extension.hasPermission(FILES)) {
+              await lazy.ExtensionPermissions.add(extension.id, { permissions: [FILES], origins: [] }, extension);
             }
             loadSheet();
             if (!Services.prefs.getBoolPref("pouleypwolu.mcp", false)) {

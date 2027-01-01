@@ -1,19 +1,15 @@
 // Visionneuse JSON : une page qui renvoie du JSON (API, fichier .json) s'affiche en
 // arbre coloré, repliable, avec recherche, chemins copiables, tableau, vue brute / formatée
 // et comparaison avec une réponse gardée. JSON Lines (.jsonl, .ndjson) compris.
+// Chargée par core/json.js, seulement dans les pages qui peuvent en être.
 // Réglage « Visionneuse JSON » (Paramètres › Développeurs).
 (async () => {
-  if (window.top !== window) return;
   const ctype = document.contentType || '';
   const pre = document.body && document.body.children.length === 1 && document.body.firstElementChild.tagName === 'PRE' ? document.body.firstElementChild : null;
   if (!/json/i.test(ctype) && !(pre && /^text\/plain/i.test(ctype))) return;
   const raw = (pre || document.body).textContent;
   const named = /\.(jsonl|ndjson)$/i.test(location.pathname);
   if (!raw || (!named && !/^\s*[[{]/.test(raw))) return;
-  try {
-    const { state } = await chrome.storage.local.get('state');
-    if (state && state.settings && state.settings.jsonViewer === false) return;
-  } catch {}
 
   const J = self.PouleyJson;
   const MAX = 8 * 1024 * 1024;

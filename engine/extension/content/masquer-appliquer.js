@@ -1,5 +1,6 @@
 // Éléments masqués par l'utilisateur (outil « Masquer », content/masquer.js) : réappliqués
-// sur chaque page du site, dès le début du chargement, avant qu'ils s'affichent.
+// sur chaque page du site, dès le début du chargement, avant qu'ils s'affichent. Enregistré par
+// core/masquage.js pour les seuls sites concernés.
 // Stockage : chrome.storage.local « hidden » = { "site.fr": ["sélecteur CSS", …] }.
 (() => {
   if (window.__pouleyHideApply) return;
