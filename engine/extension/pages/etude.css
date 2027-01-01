@@ -13,7 +13,7 @@
 #text .li { padding-left: 20px; position: relative; margin-bottom: .5em; } #text .li::before { content: '•'; position: absolute; left: 4px; color: var(--muted); }
 #text blockquote { padding-left: 18px; border-left: 2px solid var(--line); color: var(--text); }
 #text pre { overflow: auto; padding: 14px; border-radius: 12px; background: var(--panel); font: 13px/1.6 'JetBrains Mono', monospace; }
-aside { position: sticky; top: 82px; max-height: calc(100vh - 100px); overflow-y: auto; font-size: 14px; }
+aside { position: sticky; top: 82px; max-height: calc(100vh - 100px); overflow-y: auto; padding-right: 12px; font-size: 14px; }
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
 .tabs button { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: 600 14px 'Onest', sans-serif; cursor: pointer; }
 .tabs button[aria-selected=true] { background: var(--elev); color: var(--bright); }

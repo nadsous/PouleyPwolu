@@ -2,7 +2,8 @@
 // Repris de src/main/main.js. Le stylo vit dans la page (content/pen.js, injecté à la
 // demande) ; les captures sont faites par Chromium (captureVisibleTab) et enregistrées
 // dans Téléchargements › PouleyPwolu.
-import { store, commands, runtime, byChrome, findTab, current, sendUi, sendBar, scheduleBroadcast, popupMenu, ready, snapshotExtra } from './main.js';
+import { store, commands, runtime, byChrome, findTab, current, sendUi, sendBar, scheduleBroadcast, popupMenu, menuPort, ready, snapshotExtra } from './main.js';
+import { translateMenu } from './traduire.js';
 import { uid } from './state.js';
 
 const S = () => store.state.settings;
