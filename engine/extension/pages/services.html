@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Services d’IA</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="services.css">
+</head>
+<body>
+  <header class="top"><h1>Services d’IA</h1></header>
+  <main>
+    <p>Tout fonctionne sans compte ni clé. Un service en ligne s’ajoute seulement si tu veux une voix ou des réponses différentes.</p>
+    <section id="defaults" aria-label="Choix par défaut"></section>
+    <div id="list"></div>
+    <section class="safe">
+      <h2>Ta clé et tes textes</h2>
+      <p>La clé est chiffrée avec ta session Windows. Elle n’est jamais montrée aux sites, ni écrite dans tes réglages, tes exports ou le connecteur MCP. Rien n’est envoyé depuis une fenêtre privée, Tor, une page de mot de passe ou de paiement.</p>
+    </section>
+  </main>
+  <template id="card">
+    <article>
+      <header><h2></h2><span class="uses"></span><span class="state"></span></header>
+      <p class="about"></p>
+      <form class="address" hidden><label>Adresse <input type="url" autocomplete="off" spellcheck="false"></label><button class="btn sm">Enregistrer</button></form>
+      <form class="key" hidden><label>Clé <input type="password" autocomplete="off" spellcheck="false"></label><button class="btn sm">Enregistrer</button><a class="get" hidden>Obtenir une clé</a><p class="help"></p></form>
+      <p class="has" hidden><span>Clé enregistrée, chiffrée par Windows.</span> <button class="link remove">Supprimer la clé</button></p>
+      <div class="options" hidden>
+        <label class="voice" hidden>Voix <select></select><input type="text" spellcheck="false" autocomplete="off" hidden></label>
+        <button class="btn sm sample" hidden>Écouter un extrait</button>
+        <label class="model" hidden>Modèle <select></select></label>
+        <label class="limit" hidden><span>Limite par mois</span> <input type="number" min="0" step="100" inputmode="numeric"></label>
+      </div>
+      <p class="used" hidden></p>
+      <footer><button class="btn sm test">Tester</button><span class="result" role="status"></span><button class="link agreed" hidden>Retirer mon accord</button></footer>
+    </article>
+  </template>
+  <script type="module" src="services.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

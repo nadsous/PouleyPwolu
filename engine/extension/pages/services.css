@@ -1,0 +1,27 @@
+main { max-width: 760px; margin: 0 auto; padding: 22px 28px 80px; }
+main > p { margin: 0 0 18px; color: var(--muted); }
+h2 { margin: 0; font-size: 16px; color: var(--bright); }
+#defaults { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 20px; }
+#defaults label { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+input, select { height: 36px; min-width: 0; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--base); color: var(--bright); font: 13.5px 'Onest', sans-serif; }
+input:user-invalid { border-color: var(--red); }
+article { padding: 18px 20px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+article header { display: flex; align-items: center; gap: 10px; }
+.uses { display: flex; gap: 5px; }
+.uses i { padding: 1px 8px; border-radius: 99px; background: var(--elev); font: normal 12px 'Onest', sans-serif; color: var(--text); }
+.state { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.state.on { color: var(--str); } .state.on::before { background: var(--str); }
+.about { margin: 6px 0 14px; font-size: 14px; }
+form, .options, footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; font-size: 13.5px; }
+form label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 260px; }
+form input { flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
+.options label { display: flex; align-items: center; gap: 9px; }
+.options select, .voice input { width: 210px; }
+.limit input { width: 110px; font-variant-numeric: tabular-nums; }
+.help { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
+.has, .used { margin: 12px 0 0; font-size: 13.5px; }
+.used { color: var(--muted); font-variant-numeric: tabular-nums; }
+.link { padding: 0; border: 0; background: none; color: var(--yellow); font: 13.5px 'Onest', sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.result { flex: 1; min-width: 200px; } .result.bad { color: #ff847b; }
+.safe { margin-top: 30px; } .safe p { margin: 6px 0 0; font-size: 14px; color: var(--muted); }

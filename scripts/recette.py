@@ -63,7 +63,7 @@ def serveur(routes):
 
 
 def lancer(nom, routes=None, prefs=(), ajouts=None, remplace=None, visible=False, apres=None, delai=85):
-    """Lance la sonde et renvoie la sortie. `ajouts` : fichier de l'extension → code ajouté."""
+    """Lance la sonde. `ajouts` : fichier de l'extension → code ajouté ; `remplace` : fichier → {ancien: nouveau}."""
     http = serveur(routes or {})
     src = WORK / 'src' / f'firefox-{VERSION}'
     with tempfile.TemporaryDirectory(prefix=f'pouley-{nom}-', ignore_cleanup_errors=True) as tmp:
@@ -85,11 +85,14 @@ def lancer(nom, routes=None, prefs=(), ajouts=None, remplace=None, visible=False
         if code.count(marker) != 1:
             raise RuntimeError('parent.js : repère introuvable')
         code = code.replace(marker, marker + '\n' + sonde)
-        for old, new in (remplace or {}).items():
-            if old not in code:
-                raise RuntimeError('parent.js : texte à remplacer introuvable : ' + old)
-            code = code.replace(old, new.replace('__SITE__', site))
         parent.write_text(code, encoding='utf-8')
+        for file, changes in (remplace or {}).items():
+            code = (addon / file).read_text(encoding='utf-8')
+            for old, new in changes.items():
+                if old not in code:
+                    raise RuntimeError(f'{file} : texte à remplacer introuvable : {old}')
+                code = code.replace(old, new.replace('__SITE__', site))
+            (addon / file).write_text(code, encoding='utf-8')
         # Le fond de l'extension montre ses modules à la sonde.
         ajouts = {'background.js': "\nimport * as Coeur from './core/main.js';\nglobalThis.T = Coeur;\n", **(ajouts or {})}
         for file, more in ajouts.items():

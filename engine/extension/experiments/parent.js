@@ -2001,6 +2001,14 @@ this.pouleyPrivate = class extends ExtensionAPI {
           await require("devtools/client/responsive/manager").toggle(tab.documentGlobal, tab, { trigger: "menu" });
         },
 
+        // Services d'IA (experiments/services.sys.mjs). L'erreur revient en clair : Firefox
+        // remplacerait son code par « An unexpected error occurred ».
+        async services(task, data) {
+          const { services } = ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/services.sys.mjs");
+          try { return { value: (await services(task, data, anyWindow())) ?? null }; }
+          catch (e) { if (!e.code) console.error("[services]", e); return { error: typeof e.code === "string" ? e.code : "invalid" }; }
+        },
+
         async player(windowId, task, data) {
           if (task === "open") openPlayer(oneWindow(context, windowId), extension, data);
           else if (task === "close") closePlayer();

@@ -29,6 +29,10 @@ await t.wait(300);
 const held = await index();
 await t.wait(1500);
 t.ok(await index() === held && !await P(() => document.documentElement.dataset.playing), 'Pause');
+await P(() => document.getElementById('play').click());
+await t.until('Reprise', async () => await index() > held, 80);
+await P(() => document.getElementById('play').click());
+await P((n) => { while (+document.documentElement.dataset.index > n) document.getElementById('prev').click(); }, held);
 // Suite, retour, et la page qui suit la phrase.
 await P((n) => { for (let k = 0; k < n; k++) document.getElementById('next').click(); }, 7);
 await t.wait(900);

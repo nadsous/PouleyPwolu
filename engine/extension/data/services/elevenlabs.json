@@ -1,0 +1,27 @@
+{
+  "label": "ElevenLabs",
+  "about": "Des voix très naturelles, avec ton compte. L’offre gratuite donne des crédits chaque mois.",
+  "uses": ["voix"],
+  "address": "https://api.elevenlabs.io",
+  "site": "https://elevenlabs.io/app/settings/api-keys",
+  "key": {
+    "header": "xi-api-key",
+    "help": "Crée une clé limitée à « Text to Speech », « Voices » et « User », avec un plafond de crédits. Si elle fuit un jour, elle ne pourra rien faire d’autre."
+  },
+  "notice": "ElevenLabs garde l’historique des textes lus. Ne pas le conserver est réservé aux comptes Entreprise.",
+  "unit": "crédits",
+  "models": [
+    { "id": "eleven_multilingual_v2", "label": "Multilingual v2, la plus naturelle", "rate": 1, "max": 10000 },
+    { "id": "eleven_flash_v2_5", "label": "Flash v2.5, deux fois moins chère", "rate": 0.5, "max": 40000 }
+  ],
+  "voices": { "call": "voices", "list": "voices", "id": "voice_id", "label": "name", "sample": "preview_url" },
+  "usage": { "call": "test", "used": "character_count", "total": "character_limit" },
+  "calls": {
+    "test": { "path": "/v1/user/subscription" },
+    "voices": { "path": "/v2/voices?page_size=100" },
+    "speech": {
+      "method": "POST", "path": "/v1/text-to-speech/{voice}/stream?output_format=mp3_44100_128", "counts": "text",
+      "body": { "text": "{text}", "model_id": "{model}", "previous_text": "{before}", "next_text": "{after}" }
+    }
+  }
+}

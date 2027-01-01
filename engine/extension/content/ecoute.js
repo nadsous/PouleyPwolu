@@ -5,7 +5,7 @@
   const A = self.PouleyArticle;
   const NAME = 'pouley-ecoute';
   let found = []; // [{ block, start, end }]
-  const speak = (t) => A.clean(t.replace(/\[\s*(?:\d+|[a-z]|note \d+|réf\.[^\]]*)\s*\]/gi, '')); // appels de note
+  const speak = A.spoken;
 
   const cut = (blocks) => blocks.flatMap((block) => A.sentences(block.text, block.lang).map((s) => ({ block, ...s })));
   const rangeOf = ({ block, start, end }) => {

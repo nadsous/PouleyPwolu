@@ -82,6 +82,11 @@
     }).filter((s) => /[\p{L}\p{N}]/u.test(text.slice(s.start, s.end)));
   }
 
+  // Ce qui se lit à voix haute : sans les appels de note ([1], [a], [note 2]).
+  const spoken = (t) => clean(t.replace(/\[\s*(?:\d+|[a-z]|note \d+|réf\.[^\]]*)\s*\]/gi, ''));
+  // Toutes les phrases d'un document jamais affiché (lien ajouté à la file d'écoute).
+  const phrases = (root) => blocks(root).flatMap((b) => sentences(b.text, b.lang).map((s) => ({ t: spoken(b.text.slice(s.start, s.end)), l: b.lang }))).filter((s) => s.t);
+
   // Position d'un caractère du bloc dans la page : { node, offset }.
   function locate(block, at) {
     let piece = block.pieces[0];
@@ -92,5 +97,5 @@
   // Durée d'écoute en minutes, à environ 165 mots par minute.
   const minutes = (texts, rate = 1) => texts.join(' ').split(/\s+/).filter(Boolean).length / 165 / rate;
 
-  return { find, blocks, sentences, locate, minutes, clean, noisy };
+  return { find, blocks, sentences, locate, minutes, clean, noisy, spoken, phrases };
 });

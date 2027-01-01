@@ -1,0 +1,25 @@
+{
+  "label": "Serveur compatible OpenAI",
+  "about": "Un serveur de ton choix, sur ton PC (Kokoro-FastAPI, LocalAI, LM Studio…) ou en ligne.",
+  "uses": ["voix", "texte"],
+  "address": "",
+  "example": "http://127.0.0.1:8880",
+  "key": { "header": "Authorization", "prefix": "Bearer ", "optional": true, "help": "Seulement si le serveur en demande une." },
+  "unit": "caractères",
+  "models": { "call": "models", "list": "data", "id": "id", "label": "id" },
+  "voices": { "call": "voices", "list": "voices", "id": "id", "label": "name", "typed": true },
+  "calls": {
+    "test": { "path": "/v1/models" },
+    "models": { "path": "/v1/models" },
+    "voices": { "path": "/v1/audio/voices" },
+    "speech": {
+      "method": "POST", "path": "/v1/audio/speech", "counts": "text",
+      "body": { "model": "{model}", "voice": "{voice}", "input": "{text}", "response_format": "mp3" }
+    },
+    "chat": {
+      "method": "POST", "path": "/v1/chat/completions", "counts": "messages", "timeout": 120,
+      "body": { "model": "{model}", "messages": "{messages}" },
+      "answer": "choices.0.message.content"
+    }
+  }
+}

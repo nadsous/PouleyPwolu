@@ -7,6 +7,14 @@
   <link rel="stylesheet" href="ecoute.css">
 </head>
 <body>
+  <section id="queue" aria-label="File d’écoute" hidden>
+    <header><b>File d’écoute</b><span id="total"></span>
+      <label>Arrêt <select id="timer"><option value="">jamais</option><option value="article">fin de l’article</option><option value="15">dans 15 min</option><option value="30">dans 30 min</option></select></label>
+    </header>
+    <ol id="items"></ol>
+    <p id="empty">Clic droit sur une page ou un lien, puis « Ajouter à la file d’écoute ».</p>
+  </section>
+  <div id="notice" role="alert" hidden><span id="why"></span></div>
   <div id="bar" role="region" aria-label="Lecture à voix haute">
     <button id="prev" class="ico" aria-label="Phrase précédente" title="Phrase précédente (←)"></button>
     <button id="play" class="ico main" aria-label="Lire" title="Lire ou mettre en pause (Espace)"></button>
@@ -15,9 +23,9 @@
     <button id="back" hidden>Revenir au texte</button>
     <select id="speed" aria-label="Vitesse" title="Vitesse"></select>
     <select id="voice" aria-label="Voix" title="Voix"></select>
+    <button id="list" class="ico" aria-label="File d’écoute" title="File d’écoute et arrêt automatique" aria-expanded="false" aria-controls="queue"></button>
     <button id="close" class="ico" aria-label="Arrêter la lecture" title="Arrêter (Échap)"></button>
   </div>
-  <div id="notice" role="alert" hidden><span id="why"></span><button id="add">Ajouter une voix dans Windows</button><button id="anyway">Lire quand même</button></div>
   <i id="done"></i>
   <script type="module" src="ecoute.js"></script>
 </body>

@@ -1,0 +1,6 @@
+{
+  "label": "Cet ordinateur",
+  "about": "Voix installées dans Windows. Gratuit, sans compte, et rien ne sort de ton PC.",
+  "uses": ["voix"],
+  "builtin": true
+}

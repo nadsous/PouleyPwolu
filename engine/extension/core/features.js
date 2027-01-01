@@ -1,5 +1,6 @@
 import { nestFor, readNest } from '../lib/nids.js';
 import { parseRepo } from './repo.js';
+import { listening, listenCmd, openListening } from './ecoute.js';
 // Fonctions de la barre qui demandent le moteur (chrome.pouleyPrivate) ou des API de
 // Chromium : fenêtres et panneaux des extensions (bouton Claude), onglet flottant,
 // écran partagé, mini-lecteur de musique, mémoire des onglets.
@@ -308,6 +309,7 @@ async function pollMedia() {
   // Un onglet qui se met à jouer devient l'onglet du lecteur.
   for (const [id, rt] of runtime) if (rt.audible && rt.chromeId != null && id !== mediaTab) { mediaTab = id; mediaIdle = 0; }
   let pick = null;
+  const voice = listening();
   const chromeId = mediaTab && chromeIdOf(mediaTab);
   const f = mediaTab && findTab(mediaTab);
   if (!chromeId || !f || runtime.get(mediaTab)?.asleep) mediaTab = null;
@@ -328,9 +330,11 @@ async function pollMedia() {
   }
   // La musique des applications de Windows (Spotify…), par le moteur (data/system-media.ps1).
   let sys = null;
-  if (pick?.state !== 'playing' && S().mediaSystem && P && P.systemMedia) sys = readSys(await P.systemMedia('state').catch(() => ''));
+  if (!voice && pick?.state !== 'playing' && S().mediaSystem && P && P.systemMedia) sys = readSys(await P.systemMedia('state').catch(() => ''));
+  // La lecture à voix haute passe devant tout le reste.
+  if (voice) pick = { source: 'voice', app: voice.site || 'Lecture à voix haute', title: voice.title, artist: '', album: '', state: voice.playing ? 'playing' : 'paused', duration: voice.duration, time: voice.time, art: null, muted: false };
   // L'onglet qui joue a la priorité ; sinon l'application ; sinon l'onglet en pause.
-  pick = pick && pick.state === 'playing' ? pick : sys && sys.state === 'playing' ? sys : pick || sys;
+  else pick = pick && pick.state === 'playing' ? pick : sys && sys.state === 'playing' ? sys : pick || sys;
   const json = JSON.stringify(pick);
   if (json !== lastMediaJson) { lastMediaJson = json; sendUi('media', pick); }
 }
@@ -349,15 +353,17 @@ function readSys(text) {
 // Aucun sondage d’application pendant la lecture dans le navigateur.
 let mediaTimer;
 let polling = false;
+let pollAgain = false;
 async function refreshMedia() {
-  if (polling) return;
+  if (polling) { pollAgain = true; return; }
   clearTimeout(mediaTimer);
   polling = true;
   try { await ready; await pollMedia(); } catch {}
   finally {
     polling = false;
-    if (S()?.mediaPlayer && (mediaTab || (S().mediaSystem && P?.systemMedia))) {
-      mediaTimer = setTimeout(refreshMedia, mediaTab ? 2000 : 12000);
+    if (pollAgain) { pollAgain = false; setTimeout(refreshMedia); }
+    else if (S()?.mediaPlayer && (listening() || mediaTab || (S().mediaSystem && P?.systemMedia))) {
+      mediaTimer = setTimeout(refreshMedia, listening() || mediaTab ? 2000 : 12000);
     }
   }
 }
@@ -545,7 +551,9 @@ Object.assign(commands, {
     if (result?.opened) activateTab(id);
     return result;
   },
+  'media.refresh': () => refreshMedia(),
   'media.cmd': async (action) => {
+    if (listening()) return listenCmd(String(action));
     if (lastMediaJson && JSON.parse(lastMediaJson)?.source === 'system') {
       if (P && P.systemMedia) await P.systemMedia(String(action)).catch(() => {});
       setTimeout(() => pollMedia().catch(() => {}), 250);
@@ -561,7 +569,7 @@ Object.assign(commands, {
     }
     setTimeout(() => pollMedia().catch(() => {}), 250);
   },
-  'media.open': () => { if (mediaTab) activateTab(mediaTab); },
+  'media.open': () => { if (listening()) return openListening(); if (mediaTab) activateTab(mediaTab); },
   // Lecteur de documents (pages/lecteur.html) ; openFile met le bouton « Choisir un fichier » sous la main.
   'lecteur.open': () => openPage('lecteur'),
   'lecteur.openFile': () => openPage('lecteur', '#choisir'),

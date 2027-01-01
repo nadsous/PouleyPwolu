@@ -103,7 +103,7 @@
   };
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
-    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions', lecteur: 'Document' }[host] || 'PouleyPwolu';
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions', fiche: 'Fiche de style', services: 'Services d’IA', lecteur: 'Document' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -873,6 +873,8 @@
       snap.chromium ? { label: snap.bugTab ? 'Terminer le rapport de bug' : 'Signaler un bug sur cette page', icon: 'page', run: () => api.cmd('bug.toggle') } : null,
       snap.chromium ? { label: 'Écouter la page', icon: 'musique', run: () => api.cmd('listen.page', { keyboard: true }) } : null,
       snap.chromium ? { label: 'Écouter la sélection', icon: 'musique', run: () => api.cmd('listen.selection', { keyboard: true }) } : null,
+      snap.chromium ? { label: 'Ajouter la page à la file d’écoute', icon: 'musique', run: () => api.cmd('listen.add') } : null,
+      snap.chromium ? { label: 'File d’écoute', icon: 'musique', run: () => api.cmd('listen.queue', { keyboard: true }) } : null,
       snap.chromium ? { label: 'S’inspirer d’un élément (fiche de style)', icon: 'art', run: () => api.cmd('style.pick') } : null,
       snap.chromium ? { label: 'Code source de la page', icon: 'code', run: () => api.cmd('dev.source') } : null,
       snap.chromium ? { label: 'Rapport de la page en JSON (développeurs)', icon: 'code', run: () => api.cmd('dev.report') } : null,
@@ -881,6 +883,7 @@
       snap.chromium ? { label: 'Couper / remettre le JavaScript du site', icon: 'code', run: () => api.cmd('dev.javascript') } : null,
       inChromiumBar() ? { label: 'Réglages en JSON (pouley.json)', icon: 'outils', run: () => openSettings('json') } : null,
       { label: 'Projets IA, notes et routines', icon: 'ia', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
+      snap.chromium ? { label: 'Services d’IA : voix, modèles, clés', icon: 'ia', run: () => api.cmd('services.open') } : null,
       { label: 'Journal des accès IA et coffre', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
       { label: 'Ouvrir l’assistant IA (Ctrl+E)', icon: 'ia', run: () => api.cmd('ai.toggle') },
       { label: `Résumer la page avec ${ai.label}`, logo: s.ai, run: () => api.cmd('ai.askPage') },
@@ -1152,11 +1155,12 @@
         { type: 'choice', set: 'ai', name: 'questions_rapides', label: 'Assistant par défaut', help: 'Ctrl+E ouvre le panneau. Depuis la barre de recherche, Maj+Entrée envoie ta question au service sélectionné dans un nouvel onglet.',
           options: Object.fromEntries(Object.entries(AI_PROVIDERS).map(([k, v]) => [k, opt(k, v.label, 'par ' + v.by, { logo: true })])) },
         { type: 'actions', help: 'Pour changer de service le temps d’une recherche, commence par !p, !gpt, !brave ou !google. Par exemple, tape « !p comment fonctionne Gecko ? ».', items: [
+          chromium ? { label: 'Services d’IA : voix, modèles, clés', cmd: 'services', run: () => api.cmd('services.open') } : null,
           { label: 'Projets IA', cmd: 'projets', run: () => api.cmd('tab.new', { url: 'pouley://projets' }) },
           { label: 'Journal des accès', cmd: 'acces', run: () => api.cmd('tab.new', { url: 'pouley://acces' }) },
           { label: 'Ouvrir le panneau IA', cmd: 'ia', run: () => api.cmd('ai.toggle') },
           { label: 'Ouvrir dans un onglet', cmd: 'ia-onglet', run: () => api.cmd('ai.ask', '') },
-        ] },
+        ].filter(Boolean) },
       ];
       case 'recherche': return [
         { type: 'choice', set: 'browserLanguage', name: 'langue', label: 'Langue du navigateur',
