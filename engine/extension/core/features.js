@@ -115,6 +115,10 @@ async function floatCommand({ windowId, name, arg }) {
       rt.floatOpacity = Math.max(0.25, Math.min(1, Number(arg) || 1));
       if (P) await P.setWindowOpacity(windowId, rt.floatOpacity).catch(() => {});
       return null;
+    // Opacité temporaire (survol des boutons de la barre) : la valeur choisie reste enregistrée.
+    case 'peek':
+      if (P) await P.setWindowOpacity(windowId, arg ? 1 : (rt.floatOpacity ?? 1)).catch(() => {});
+      return null;
     case 'back': if (rt.chromeId != null) await chrome.tabs.goBack(rt.chromeId).catch(() => {}); return null;
     case 'reload': if (rt.chromeId != null) await chrome.tabs.reload(rt.chromeId).catch(() => {}); return null;
     // Fermer la superposition : l'onglet revient dans le navigateur (comme Electron).

@@ -17,7 +17,41 @@
   $('reload').onclick = () => cmd('reload');
   $('dock').onclick = () => cmd('dock');
   $('close').onclick = () => cmd('close');
-  $('opacity').oninput = (e) => cmd('opacity', Number(e.target.value));
+  const opacity = $('opacity');
+  const setOpacity = (v) => {
+    opacity.value = v;
+    opacity.setAttribute('aria-valuetext', `${Math.round(v * 100)} %`);
+  };
+  opacity.oninput = () => { setOpacity(Number(opacity.value)); cmd('opacity', Number(opacity.value)); };
+  opacity.ondblclick = () => { setOpacity(1); cmd('opacity', 1); };
+
+  // Au minimum, la barre serait aussi pâle que la page : les autres boutons repassent la
+  // fenêtre à 100 %. Le curseur garde la valeur choisie pour qu'on voie le résultat. Le délai
+  // à la sortie évite un clignotement en passant d'un bouton à l'autre.
+  let peeking = false;
+  let restoreTimer = 0;
+  const peek = (on) => {
+    clearTimeout(restoreTimer);
+    if (on === peeking) return;
+    peeking = on;
+    cmd('peek', on);
+  };
+  const wantsPeek = () => !!document.querySelector('.bar button:hover, .bar button:focus-visible');
+  const update = (e) => {
+    if (e.target === opacity) { peek(false); return; }
+    const entering = e.type === 'pointerover' || e.type === 'focusin';
+    if (entering && wantsPeek()) { peek(true); return; }
+    clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(() => peek(wantsPeek()), 300);
+  };
+  for (const type of ['pointerover', 'pointerout', 'focusin', 'focusout']) {
+    document.querySelector('.bar').addEventListener(type, update);
+  }
+  // Le titre est une zone de déplacement Windows : y entrer peut ne produire aucun pointerout,
+  // et :hover peut rester sur le bouton quitté.
+  const leave = () => { clearTimeout(restoreTimer); restoreTimer = setTimeout(() => peek(false), 300); };
+  document.documentElement.addEventListener('pointerleave', leave);
+  addEventListener('blur', leave);
 
   function show(info) {
     if (!info) return;
@@ -27,7 +61,7 @@
     const fav = $('fav');
     if (info.favicon) { fav.src = info.favicon; fav.hidden = false; $('logo').hidden = true; }
     else { fav.hidden = true; $('logo').hidden = false; }
-    if (typeof info.opacity === 'number') $('opacity').value = info.opacity;
+    if (typeof info.opacity === 'number') setOpacity(info.opacity);
     $('back').disabled = !info.canGoBack;
   }
   $('fav').onerror = () => { $('fav').hidden = true; $('logo').hidden = false; };
