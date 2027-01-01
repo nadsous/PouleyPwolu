@@ -141,3 +141,27 @@ pref("browser.tabs.unloadOnLowMemory", true);
 // La session (toutes les fenêtres et leurs onglets) est réécrite toutes les 30 s
 // au lieu de 15 : avec dix fenêtres, ce fichier devient lourd à sérialiser.
 pref("browser.sessionstore.interval", 30000);
+
+// ── Fonctions de Firefox sans bouton dans PouleyPwolu ───────────────────────
+// Elles tournaient pour rien. Chacune se réactive dans about:config (docs/moteur-gecko.md).
+// Mode lecture : Firefox analysait chaque page pour savoir s'il pouvait le proposer.
+pref("reader.parse-on-load.enabled", false);
+// Moteur d'IA de Firefox et son processus « inference » (la traduction a le sien, gardé).
+pref("browser.ml.enable", false);
+pref("extensions.ml.enabled", false);
+// Aperçu des liens par IA et groupes d'onglets « intelligents ». « browser.ml.chat.enabled » reste
+// actif : le panneau de l'assistant (experiments/parent.js, toggleAssistant) s'en sert.
+pref("browser.ml.linkPreview.enabled", false);
+pref("browser.tabs.groups.smart.enabled", false);
+// Captures : PouleyPwolu a les siennes (Ctrl+Maj+S, Ctrl+Maj+X).
+pref("screenshots.browser.component.enabled", false);
+// Aperçu au survol des onglets de Firefox, masqués par la barre PouleyPwolu.
+pref("browser.tabs.hoverPreview.enabled", false);
+// Temps passé sur chaque page, pour Firefox View.
+pref("browser.places.interactions.enabled", false);
+// Météo dans la barre d'adresse.
+pref("browser.urlbar.suggest.weather", false);
+// Sauvegarde de profil de Firefox.
+pref("browser.backup.enabled", false);
+// Classement des recherches pour la télémétrie, déjà coupée.
+pref("browser.search.serpEventTelemetryCategorization.enabled", false);

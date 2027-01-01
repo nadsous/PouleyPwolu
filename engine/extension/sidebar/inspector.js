@@ -102,6 +102,7 @@
     if (p.thirdParties.length) {
       out.push(sec(`Domaines tiers contactés (${p.thirdParties.length})`));
       out.push(h('div', { class: 'list-domains' }, ...p.thirdParties.map((t) => h('div', null, h('span', null, t.site), h('span', null, `${t.n} req.`)))));
+      if (p.partial) out.push(h('p', { class: 'aid-note' }, 'Page très lourde : Firefox ne garde que les 250 premières ressources de chaque cadre. D’autres domaines ont pu être contactés.'));
     }
     if (p.cookieNames && p.cookieNames.length) {
       out.push(sec(`Cookies du site (${p.cookieNames.length})`));

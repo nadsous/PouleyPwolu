@@ -1,6 +1,6 @@
 // Rapport de confidentialité d'une visite : ce que le site essaie de récupérer
 // sur l'utilisateur, ce que le bouclier a bloqué, et une note de A à F.
-import { CATEGORY_LABELS } from '../lib/trackers.js';
+import { CATEGORY_LABELS, classify, siteOf } from '../lib/trackers.js';
 
 const FINGERPRINT_LABELS = {
   canvas: 'Lecture du canvas (empreinte graphique de ta machine)',
@@ -30,7 +30,7 @@ function newReport(url, site) {
     blockedByCategory: {},
     allowedTrackers: [],
     thirdParties: {},
-    cookies: { firstParty: [], thirdPartyBlocked: 0, thirdPartyAllowed: [] },
+    cookies: { firstParty: [], thirdPartyBlocked: false, thirdPartyAllowed: [] },
     headers: {},
     apiHeaders: {}, // en-têtes des appels d'API du site lui-même (fetch / XHR)
     apiPaths: [],
@@ -41,6 +41,22 @@ function newReport(url, site) {
     cert: null,
     alerted: {},
   };
+}
+
+// Domaines tiers et appels d'API à partir des ressources notées par Firefox ([adresse, origine, type]).
+// Les traqueurs n'y sont pas repris : ils sont comptés en direct.
+function readResources(list, site) {
+  const thirdParties = {};
+  const apiPaths = [];
+  for (const [url, from, type] of list) {
+    const u = safeUrl(url);
+    if (!u || !/^(https?|wss?):$/.test(u.protocol)) continue;
+    const other = siteOf(u.hostname);
+    if (other !== site) {
+      if (!classify(url)) thirdParties[other] = (thirdParties[other] || 0) + 1;
+    } else if (/^(fetch|xmlhttprequest)$/.test(from) && /json/i.test(type)) addUnique(apiPaths, u.pathname, 12);
+  }
+  return { thirdParties, apiPaths };
 }
 
 function addUnique(arr, v, max = 200) {
@@ -73,7 +89,6 @@ function summarize(report, page) {
   if (fp.length) { score -= Math.min(30, fp.length * 10); reasons.push('Tentative d’empreinte numérique'); }
   if (sessionReplay) { score -= 12; reasons.push('Enregistrement de session (clics, mouvements)'); }
   if (thirdPartyList.length > 8) { score -= Math.min(15, (thirdPartyList.length - 8) * 1.5); reasons.push(`${thirdPartyList.length} domaines tiers contactés`); }
-  if (report.cookies.thirdPartyBlocked > 0) { score -= Math.min(10, report.cookies.thirdPartyBlocked); }
   if (page && page.insecureForm) { score -= 25; reasons.push('Formulaire envoyé sans chiffrement'); }
   const headersPresent = SECURITY_HEADERS.map(([h, label]) => ({ header: h, label, present: h in report.headers }));
   const missing = headersPresent.filter((h) => !h.present).length;
@@ -88,7 +103,9 @@ function summarize(report, page) {
     takes.push({ level: 'info', text: `${report.cookies.firstParty.length} cookie(s) du site pour te reconnaître d’une visite à l’autre.` });
   }
   if (report.cookies.thirdPartyBlocked) {
-    takes.push({ level: 'blocked', text: `${report.cookies.thirdPartyBlocked} cookie(s) tiers de pistage — bloqués.` });
+    takes.push({ level: 'blocked', text: 'Cookies tiers de pistage — bloqués.' });
+  } else if (report.cookies.thirdPartyAllowed.length) {
+    takes.push({ level: 'warn', text: `${report.cookies.thirdPartyAllowed.length} cookie(s) d’autres sites, acceptés.` });
   }
   for (const [cat, n] of Object.entries(report.blockedByCategory)) {
     takes.push({ level: 'blocked', text: `${CATEGORY_LABELS[cat] || cat} : ${n} requête(s) — bloquée(s).` });
@@ -122,6 +139,7 @@ function summarize(report, page) {
     takes,
     blocked: report.blocked.slice(0, 80),
     blockedByCategory: Object.entries(report.blockedByCategory).map(([cat, n]) => ({ cat, label: CATEGORY_LABELS[cat] || cat, n })),
+    partial: !!report.partial,
     thirdParties: thirdPartyList.slice(0, 40).map(([site, n]) => ({ site, n })),
     cookies: report.cookies,
     fingerprint: fp.map((k) => ({ kind: k, label: FINGERPRINT_LABELS[k] })),
@@ -134,4 +152,4 @@ function safeUrl(u) {
   try { return new URL(u); } catch { return null; }
 }
 
-export { newReport, summarize, addUnique, FINGERPRINT_LABELS };
+export { newReport, readResources, summarize, addUnique, FINGERPRINT_LABELS };

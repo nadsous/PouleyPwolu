@@ -5,7 +5,7 @@
     "events": [{
       "name": "onBrowserCommand",
       "type": "function",
-      "parameters": [{ "name": "name", "type": "string" }]
+      "parameters": [{ "name": "name", "type": "string" }, { "name": "windowId", "type": "integer" }]
     }, {
       "name": "onHistoryState",
       "type": "function",
@@ -85,8 +85,7 @@
         "parameters": [
           { "name": "windowId", "type": "integer" },
           { "name": "on", "type": "boolean" },
-          { "name": "height", "type": "integer" },
-          { "name": "page", "type": "string", "optional": true }
+          { "name": "height", "type": "integer" }
         ]
       },
       {
@@ -151,8 +150,12 @@
         { "name": "data", "type": "object", "additionalProperties": { "type": "any" }, "optional": true, "default": {} }
       ] },
       { "name": "float", "type": "function", "async": true, "parameters": [
-        { "name": "windowId", "type": "integer" }, { "name": "task", "type": "string", "enum": ["open", "set", "place", "size", "rect"] },
+        { "name": "windowId", "type": "integer" }, { "name": "task", "type": "string", "enum": ["open", "set", "state"] },
         { "name": "data", "type": "object", "additionalProperties": { "type": "any" }, "optional": true, "default": {} }
+      ] },
+      { "name": "floats", "type": "function", "async": true, "parameters": [
+        { "name": "task", "type": "string", "enum": ["list", "arrange", "minimize", "restore", "dock"] },
+        { "name": "name", "type": "string", "optional": true }
       ] },
       {
         "name": "setWindowMaterial",

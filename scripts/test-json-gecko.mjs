@@ -73,7 +73,7 @@ try {
     return JSON.parse(r.result.value);
   };
   const until = async (label, code) => {
-    for (let i = 0; i < 100; i++) { if (await run(code)) return; await delay(50); }
+    for (let i = 0; i < 100; i++) { if (await run(code).catch(() => false)) return; await delay(50); } // la visionneuse arrive juste après la page
     throw new Error(label + ' : ' + await run('root?.querySelector(".wrap")?.innerText.slice(0, 600) ?? document.body.innerText.slice(0, 300)'));
   };
   const click = sel => run(`$(${JSON.stringify(sel)}).click()`);

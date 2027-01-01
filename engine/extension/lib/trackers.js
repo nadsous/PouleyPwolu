@@ -92,6 +92,12 @@ function classify(urlString) {
   return null;
 }
 
+// Les mêmes traqueurs, en filtres pour chrome.webRequest : le moteur trie sans réveiller l'extension.
+function trackerPatterns() {
+  return [...domainIndex.keys()].filter((d) => d.includes('.')).map((d) => `*://*.${d}/*`)
+    .concat(pathRules.map(({ needle }) => `*://*.${needle}*`));
+}
+
 function shouldBlock(hit, level) {
   if (!hit || level === 'off') return false;
   if (level === 'strict') return true;
@@ -116,4 +122,4 @@ function siteOf(hostname) {
   return lastTwo;
 }
 
-export { TRACKERS, STANDARD_CATEGORIES, classify, shouldBlock, siteOf, CATEGORY_LABELS };
+export { TRACKERS, STANDARD_CATEGORIES, classify, shouldBlock, siteOf, trackerPatterns, CATEGORY_LABELS };

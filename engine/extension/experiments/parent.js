@@ -110,10 +110,23 @@ function whenReady(win) {
 
 // Prépare une fenêtre : barre PouleyPwolu à la place des onglets de Firefox.
 function prepareWindow(win) {
+  const root = win.document.documentElement;
+  // Petite fenêtre ouverte par un site (minuteur, appel…) : une superposition comme les autres.
+  if (win.browsingContext.isDocumentPiP) {
+    root.removeAttribute("pouley-bar");
+    root.setAttribute("pouley-float", "true");
+    superpositions().add(win, "site");
+    return;
+  }
   installPopupAnchor(win);
   installDock(win);
   watchExtensions();
-  if (win.document.documentElement.hasAttribute("pouley-float")) return;
+  if (root.hasAttribute("pouley-float")) return;
+  // Fenêtre surgissante (connexion, paiement) : l'adresse de Firefox, pas de barre vide.
+  if (root.hasAttribute("popup-window")) {
+    root.removeAttribute("pouley-bar");
+    return;
+  }
   // Fenêtres privées et fenêtres Tor : onglets de Firefox, pas de barre PouleyPwolu
   // (rien de ce qu'on y ouvre n'entre dans les poulaillers).
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
@@ -602,7 +615,7 @@ async function showSidebar(win, extension, open) {
   }
 }
 
-async function setTopBar(win, extension, on, height, pageUrl) {
+async function setTopBar(win, extension, on, height) {
   const doc = win.document;
   const bar = doc.getElementById("pouley-topbar");
   if (nestBubble?.win === win) closeNest();
@@ -614,10 +627,9 @@ async function setTopBar(win, extension, on, height, pageUrl) {
   }
   doc.documentElement.removeAttribute("pouley-peek");
   doc.documentElement.removeAttribute("pouley-hidden");
-  doc.documentElement.setAttribute(pageUrl ? "pouley-float" : "pouley-top", "true");
-  if (pageUrl) doc.documentElement.removeAttribute("pouley-bar");
+  doc.documentElement.setAttribute("pouley-top", "true");
   doc.getElementById("pouley-sidebox")?.replaceChildren();
-  const path = pageUrl || "sidebar/index.html?top=1";
+  const path = "sidebar/index.html?top=1";
   if (bar && bar.getAttribute("pouley-url") === extension.baseURI.resolve(path)) {
     bar.style.height = bar.style.minHeight = `${height}px`;
     return;
@@ -1391,7 +1403,7 @@ async function setLanguage(code) {
 // double-clic pour agrandir, ancrage Aero Snap).
 function setDragRegions(win, rects, where) {
   const doc = win.document;
-  // Petite barre du haut (fenêtre en superposition, barre en haut) : zones posées
+  // Barre en haut : zones posées
   // par-dessus, à la position de la barre dans la fenêtre.
   if (where === "top") {
     for (const old of doc.querySelectorAll(".pouley-drag-top")) old.remove();
@@ -1406,11 +1418,6 @@ function setDragRegions(win, rects, where) {
       zone.style.top = `${Math.round(base.y + r.y)}px`;
       zone.style.width = `${Math.round(r.width)}px`;
       zone.style.height = `${Math.round(r.height)}px`;
-      // Superposition : déplacée ici, pour qu'elle se range dans un coin quand on la lâche.
-      if (floats.has(win)) {
-        zone.style.setProperty("-moz-window-dragging", "no-drag");
-        zone.addEventListener("mousedown", (e) => { if (e.button === 0) { e.preventDefault(); floating(win).startDrag(); } });
-      }
       bar.parentNode.appendChild(zone);
     }
     return;
@@ -1450,23 +1457,26 @@ function startWindowDrag(win) {
   }
 }
 
-// Fenêtre en superposition (experiments/flottante.sys.mjs). Une par fenêtre, créée à la demande.
-const floats = new WeakMap();
-function floating(win) {
-  if (!floats.has(win)) {
-    const { Flottante } = ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/flottante.sys.mjs");
-    floats.set(win, new Flottante(win, hwndOf(win), () => Services.obs.notifyObservers(win, COMMAND_TOPIC, "float-moved")));
-  }
-  return floats.get(win);
+// Superpositions : pages, vidéos détachées, fenêtres des sites (experiments/superpositions.sys.mjs).
+const superpositions = () => ChromeUtils.importESModule("resource://builtin-addons/pouleypwolu/experiments/superpositions.sys.mjs");
+
+// La fenêtre d'un onglet sorti du navigateur : la page et sa barre, rien d'autre.
+function openFloat(win, { state, rect }) {
+  const root = win.document.documentElement;
+  root.setAttribute("pouley-float", "true");
+  root.removeAttribute("pouley-bar");
+  win.document.getElementById("pouley-sidebox")?.replaceChildren();
+  lazy.SessionStore.setCustomWindowValue(win, FLOAT_MARK, "1");
+  return superpositions().add(win, "page", { state, rect, send: (name) => Services.obs.notifyObservers(win, COMMAND_TOPIC, name) });
 }
 
 // Après un redémarrage, Firefox rouvre la superposition comme une fenêtre ordinaire : ses
 // onglets reviennent dans le navigateur.
 const FLOAT_MARK = "pouley-superposition";
 function adoptLostFloat(win, tries = 20) {
-  if (win.closed || floats.has(win) || !lazy.SessionStore.getCustomWindowValue(win, FLOAT_MARK)) return;
+  if (win.closed || superpositions().find(win) || !lazy.SessionStore.getCustomWindowValue(win, FLOAT_MARK)) return;
   const home = browserWindows().find((w) => w !== win && !lazy.PrivateBrowsingUtils.isWindowPrivate(w) &&
-    !floats.has(w) && !lazy.SessionStore.getCustomWindowValue(w, FLOAT_MARK));
+    !superpositions().find(w) && !lazy.SessionStore.getCustomWindowValue(w, FLOAT_MARK));
   if (!home) {
     if (tries) lazy.setTimeout(() => adoptLostFloat(win, tries - 1), 500);
     else lazy.SessionStore.deleteCustomWindowValue(win, FLOAT_MARK);
@@ -1591,7 +1601,11 @@ this.pouleyPrivate = class extends ExtensionAPI {
           context,
           name: "pouleyPrivate.onBrowserCommand",
           register(fire) {
-            const observer = (win, topic, name) => fire.async(name);
+            const observer = (win, topic, name) => {
+              let id = -1;
+              try { id = extension.windowManager.getWrapper(win).id; } catch {}
+              fire.async(name, id);
+            };
             Services.obs.addObserver(observer, COMMAND_TOPIC);
             return () => Services.obs.removeObserver(observer, COMMAND_TOPIC);
           },
@@ -1776,6 +1790,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
         },
 
         async init() {
+          const FILES = "internal:fileSchemeAllowed";
           if (extension.id !== ADDON_ID) throw new context.cloneScope.Error("Réservé à PouleyPwolu");
           // Manifest V3 : Firefox n'accorde pas d'office l'accès aux sites ; l'extension
           // intégrée en a besoin pour son bouclier, son inspecteur et ses raccourcis.
@@ -1784,6 +1799,11 @@ this.pouleyPrivate = class extends ExtensionAPI {
             const missing = origins.filter((o) => !extension.allowedOrigins.subsumes(new MatchPattern(o === "<all_urls>" ? "*://*/*" : o)));
             if (missing.length) {
               await lazy.ExtensionPermissions.add(extension.id, { permissions: [], origins }, extension);
+            }
+            // Fichiers de l'ordinateur (visionneuse JSON, raccourcis, stylo) : Firefox demande un
+            // accord de plus, que l'utilisateur ne peut pas donner à une extension intégrée.
+            if (!extension.hasPermission(FILES)) {
+              await lazy.ExtensionPermissions.add(extension.id, { permissions: [FILES], origins: [] }, extension);
             }
             loadSheet();
             if (!Services.prefs.getBoolPref("pouleypwolu.mcp", false)) {
@@ -1795,6 +1815,7 @@ this.pouleyPrivate = class extends ExtensionAPI {
             Services.prefs.getDefaultBranch("").setBoolPref("general.useragent.compatMode.firefox", true);
             Services.prefs.getDefaultBranch("").setBoolPref("sidebar.openTabsPanel.enabled", true);
             for (const win of browserWindows()) prepareWindow(win);
+            superpositions().watchVideos();
             setDefaultSearch().catch(() => {});
             syncLangpacks().catch((err) => dump(`[PouleyPwolu] langues : ${err}\n`));
             Services.obs.addObserver(onWindow, "browser-delayed-startup-finished");
@@ -1835,11 +1856,11 @@ this.pouleyPrivate = class extends ExtensionAPI {
           }
         },
 
-        async setTopBar(windowId, on, height, page) {
+        async setTopBar(windowId, on, height) {
           loadSheet();
           const win = oneWindow(context, windowId);
           await whenReady(win);
-          await setTopBar(win, extension, on, height, page);
+          await setTopBar(win, extension, on, height);
         },
 
         async setLanguage(code) {
@@ -1871,16 +1892,31 @@ this.pouleyPrivate = class extends ExtensionAPI {
           win.gBrowser.selectedBrowser.focus();
         },
 
-        // Superposition : open, set { opacity, quiet, through, peek }, place, size, rect.
+        // Une superposition : open { state, rect }, set { opacity, through, simple… }, state.
         async float(windowId, task, data = {}) {
           const win = oneWindow(context, windowId);
-          if (task !== "open" && !floats.has(win)) return null;
-          const f = floating(win);
-          if (task === "open") lazy.SessionStore.setCustomWindowValue(win, FLOAT_MARK, "1");
-          if (task === "set") f.set(data);
-          if (task === "place") f.place(data.rect);
-          if (task === "size") f.size(data.name);
-          return { rect: f.rect(), through: f.through };
+          const s = task === "open" ? openFloat(win, data) : superpositions().find(win);
+          if (!s) return null;
+          if (task === "set") {
+            const { simple, ...rest } = data;
+            if (simple !== undefined) s.simple = simple;
+            s.f.set(rest);
+            superpositions().render(s);
+          }
+          const { opacity, quiet, through, front } = s.f;
+          // Dans une disposition, la place n'est pas celle qu'on a choisie : on ne la retient pas.
+          const rect = superpositions().currentLayout() === "libre" ? { rect: s.f.rect() } : {};
+          return { ...rect, opacity, quiet, through, front };
+        },
+
+        // Toutes à la fois : list, arrange (disposition), minimize, restore, dock.
+        async floats(task, name) {
+          const m = superpositions();
+          if (task === "arrange") m.arrange(name);
+          if (task === "minimize") m.minimizeAll();
+          if (task === "restore") m.restoreAll();
+          if (task === "dock") m.dockAll();
+          return { layout: m.currentLayout(), list: m.all().map((s) => ({ kind: s.kind, title: s.title(), minimized: s.f.minimized })) };
         },
 
         async setWindowMaterial(material) {

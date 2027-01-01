@@ -72,6 +72,30 @@ Pour les tests de veille, de dossiers et de routines, lance
 teste également la détection et un POST sur le serveur local en demandant les
 métadonnées d’un modèle, sans le charger.
 
+## Superpositions
+
+Une page sortie du navigateur (**Ctrl+Maj+P**), une vidéo détachée et la petite fenêtre ouverte
+par un site (minuteur, appel) ont la même barre : transparence, réglages, retour au navigateur,
+fermeture. Le bouton de réglages ouvre le panneau :
+
+| Réglage | Effet |
+| --- | --- |
+| Taille, Place | Trois tailles ou la moitié de l’écran, neuf places. |
+| Disposition | Rangée de gauche à droite, colonne à gauche ou à droite, deux côtés, grille. Elle se maintient : une nouvelle fenêtre y prend place, une fenêtre fermée ou réduite libère la sienne, et glisser une fenêtre change l’ordre. Choisir une taille ou une place à la main en sort. |
+| Se faire oublier | Transparente au repos, nette au survol. |
+| Clics au travers | La souris agit sur la fenêtre de derrière. La barre reste cliquable, et **Ctrl+Maj+P** depuis le navigateur reprend la fenêtre. |
+| Barre fixe | Désactivée, la barre s’efface après deux secondes et revient avec la souris. |
+
+Sans disposition, une nouvelle fenêtre se pose à côté des autres. Glissée près d’un bord ou d’une
+autre superposition, elle s’y aligne ; lancée, elle part dans le coin visé. La place et la
+transparence d’une page sont retenues par site. La palette (**Ctrl+K**, « Superpositions ») range,
+réduit, réaffiche ou ramène toutes les fenêtres.
+
+Code : `experiments/superpositions.sys.mjs` (barre, panneau, dispositions), `flottante.sys.mjs`
+(fenêtre Windows), `rangement.sys.mjs` et `ressort.sys.mjs` (calculs). Tests :
+`scripts/test-flottante.mjs`, `scripts/test-flottante.py`, `scripts/test-superpositions.py`.
+Les deux derniers ouvrent de vraies fenêtres pendant une minute.
+
 ## Nids des favoris
 
 Glisse un onglet dans les favoris, que la barre soit à gauche, à droite ou en haut. Clique sur son icône pour ouvrir le site ou sur la flèche pour ouvrir son **Nid** dans une bulle. Elle s’affiche au-dessus des onglets et de la page, sans rien déplacer. Un seul Nid reste ouvert. Utilise la flèche circulaire pour actualiser. Échap ou un clic ailleurs le ferme. Pour réorganiser les favoris, déplace leur icône.
@@ -99,6 +123,31 @@ Mémoire privée de tous les processus du navigateur, avec les 20 pages de `benc
 PouleyPwolu est au niveau de Firefox : 4 % de plus en médiane, avec des plages qui se recouvrent. Edge utilise environ 40 % de moins que les deux navigateurs Gecko. PouleyPwolu ouvre en plus son onglet d’accueil sur un profil vierge.
 
 Machine : Windows 11 Pro (10.0.26300), 31 Go de RAM. Elle n’était pas entièrement au repos : un autre PouleyPwolu y était ouvert, non compté. Chrome et Brave, absents de la machine, n’ont pas été mesurés. Pour refaire la série : `powershell -File bench\ram.ps1 -Browser pouley,edge,firefox -Runs 3`.
+
+### Mesurer un seul changement
+
+Avant de fusionner un changement qui touche aux pages ou au réseau, lance `powershell -ExecutionPolicy Bypass -File bench\ab.ps1`. Le script compare, avec le même moteur compilé, Gecko sans l’extension, la référence (`-Reference origin/main`) et ton dossier de travail. Les essais sont entrelacés et sans fenêtre. Tout se passe dans des copies. L’ordre change à chaque essai. Compter environ 15 minutes sur les vrais sites. Une différence n’est sûre que si les plages ne se touchent pas.
+
+Les publicités d’un vrai site changent d’un essai à l’autre et cachent les petits écarts. `-Local` les remplace par 12 pages toujours identiques, servies par l’ordinateur (`bench/pages.py`) : avec `-Runs 5 -Wait 20 -Local`, compter environ 10 minutes. `-Only avant,apres` ne mesure que ces variantes.
+
+Mesures de la 0.4.1, le 1er janvier 2027, même PC que plus haut. « Avant » est la 0.4.0. Mémoire privée en médiane, minimum et maximum entre parenthèses.
+
+| Pages | Firefox sans l’extension | Avant | Après |
+| --- | --- | --- | --- |
+| 12 pages locales, 5 essais : mémoire | 417 Mo (412 à 440) | 488 Mo (469 à 501) | 461 Mo (454 à 485) |
+| 12 pages locales, 5 essais : processeur | 19,8 s (16,1 à 23) | 25,8 s (18,5 à 29,6) | 22,6 s (17 à 25,4) |
+| Vrais sites, 3 essais : mémoire | 2 623 Mo | 2 772 Mo | 2 769 Mo |
+| Vrais sites, 3 essais : processeur | 158 s | 249 s | 264 s |
+
+Sur les pages locales, la mémoire baisse à chacun des 5 essais, de 27 Mo en médiane, mais les plages se touchent encore. Le PC servait à autre chose pendant la mesure : l’écart de processeur est indicatif. Sur les vrais sites, aucun gain n’est visible.
+
+### Ce qui ne tourne plus
+
+- **Visionneuse JSON** : chargée seulement dans une page servie en JSON ou en texte, et dans les fichiers `.json`, `.jsonl`, `.ndjson`, `.geojson`, `.har`, `.map`, `.webmanifest`, `.txt` et `.log` de l’ordinateur.
+- **Masquage** : son script n’est enregistré que pour les sites où tu as masqué un élément.
+- **Rapport de vie privée** : l’extension n’est réveillée que pour la page elle-même et pour les traqueurs connus. Les domaines tiers, les appels d’API et les cookies sont lus à l’ouverture du rapport. Firefox garde 250 ressources par cadre : au-delà, le rapport dit que sa liste est incomplète. Les en-têtes des appels d’API ne sont lus que pendant que l’inspecteur est ouvert.
+- **Compteur de plumes et badges des extensions** : leurs minuteurs s’arrêtent quand aucune fenêtre du navigateur n’est devant.
+- **Fonctions de Firefox sans bouton dans PouleyPwolu** : détection du mode lecture, moteur d’IA, aperçu des liens par IA, groupes d’onglets « intelligents », captures, aperçu au survol des onglets, temps passé sur les pages, météo, sauvegarde de profil et classement des recherches. Pour en réactiver une, cherche son réglage dans `about:config` : la liste est à la fin de `engine/prefs/pouleypwolu.js`.
 
 ## Plusieurs fenêtres
 

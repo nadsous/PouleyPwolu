@@ -29,25 +29,28 @@ function user32() {
     monitor: lib.declare("MonitorFromRect", abi, ptr, RECT.ptr, u32),
     monitorInfo: lib.declare("GetMonitorInfoW", abi, bool, ptr, MONITORINFO.ptr),
     dpi: lib.declare("GetDpiForWindow", abi, u32, ptr),
+    // Le cadre visible : autour, Windows garde quelques pixels invisibles pour redimensionner.
+    frame: ctypes.open("dwmapi.dll").declare("DwmGetWindowAttribute", abi, ctypes.int32_t, ptr, u32, RECT.ptr, u32),
   });
 }
 
 export class Flottante {
-  constructor(win, nativeHandle, moved) {
+  // `moved` : déplacée ou redimensionnée à la main. `dropped(vitesse)` : lâchée après un glissé.
+  constructor(win, nativeHandle, { moved, dropped }) {
     this.win = win;
     this.hwnd = ctypes.voidptr_t(ctypes.UInt64(nativeHandle));
     this.moved = moved;
-    Object.assign(this, { opacity: 1, quiet: false, through: false, peeked: false, sharp: true, alpha: 1, frame: 0, drag: 0 });
+    this.dropped = dropped;
+    Object.assign(this, { opacity: 1, quiet: false, through: false, front: true, held: false, peeked: false, onBar: false, sharp: true, alpha: 1, frame: 0, drag: 0, placed: 0 });
     this.root = win.document.documentElement;
-    // HWND_TOPMOST : `zlevel`, l'ancien réglage, n'a aucun effet sous Windows.
-    user32().setPos(this.hwnd, ctypes.voidptr_t(ctypes.Int64(-1)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    this.setFront();
     this.lastMove = Date.now();
     this.lastPoint = this.point();
     this.timer = win.setInterval(() => this.watch(), 120);
     this.onKey = (e) => { if (e.key === "Tab") this.showBar(); };
     this.onResize = () => {
       win.clearTimeout(this.resized);
-      this.resized = win.setTimeout(() => { if (!this.drag && !this.frame) this.moved(); }, 500);
+      this.resized = win.setTimeout(() => { if (!this.drag && !this.frame && Date.now() - this.placed > 900) this.moved(); }, 500);
     };
     win.addEventListener("keydown", this.onKey, true);
     win.addEventListener("resize", this.onResize);
@@ -58,6 +61,7 @@ export class Flottante {
     this.win.clearInterval(this.timer);
     this.win.cancelAnimationFrame(this.frame);
     this.win.cancelAnimationFrame(this.fading);
+    this.win.clearTimeout(this.late);
   }
 
   get calm() { return this.win.matchMedia("(prefers-reduced-motion: reduce)").matches; }
@@ -73,6 +77,23 @@ export class Flottante {
     user32().getRect(this.hwnd, r.address());
     return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   }
+  // Ce que l'on voit de la fenêtre, et l'épaisseur invisible de chaque côté.
+  shown() {
+    const r = new RECT();
+    const full = this.rect();
+    if (user32().frame(this.hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, r.address(), RECT.size) !== 0 || r.right <= r.left) return full;
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  }
+  insets() {
+    const full = this.rect(), seen = this.shown();
+    return { left: seen.left - full.left, top: seen.top - full.top, right: full.right - seen.right, bottom: full.bottom - seen.bottom };
+  }
+  get minimized() { return this.win.windowState === this.win.STATE_MINIMIZED; }
+  get fullscreen() { return this.win.fullScreen || !!this.win.document.fullscreenElement; }
+  setFront() {
+    // HWND_TOPMOST ou HWND_NOTOPMOST : `zlevel`, l'ancien réglage, n'a aucun effet sous Windows.
+    user32().setPos(this.hwnd, ctypes.voidptr_t(ctypes.Int64(this.front ? -1 : -2)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
   // Zone utile (sans la barre des tâches) de l'écran le plus proche de ce rectangle.
   work(rect) {
     const u = user32();
@@ -86,15 +107,18 @@ export class Flottante {
 
   // ── Transparence et clics
   target() {
-    if (this.peeked) return 1;
+    if (this.peeked || this.fullscreen) return 1;
     return this.quiet && this.sharp && !this.through ? 1 : this.opacity;
   }
+
+  // Les clics traversent la page, jamais sa barre : on peut toujours reprendre la fenêtre.
+  get passing() { return this.through && !this.onBar && !this.held && !this.drag; }
 
   apply(alpha) {
     const u = user32();
     this.alpha = alpha;
     const style = Number(u.getLong(this.hwnd, GWL_EXSTYLE).toString());
-    const extra = (alpha < 1 || this.through ? WS_EX_LAYERED : 0) | (this.through ? WS_EX_TRANSPARENT : 0);
+    const extra = (alpha < 1 || this.through ? WS_EX_LAYERED : 0) | (this.passing ? WS_EX_TRANSPARENT : 0);
     const next = (style & ~(WS_EX_LAYERED | WS_EX_TRANSPARENT)) | extra;
     // Un calque sans attributs n'est pas dessiné : si Windows le refuse, la fenêtre redevient normale.
     if (next !== style) u.setLong(this.hwnd, GWL_EXSTYLE, next);
@@ -122,8 +146,9 @@ export class Flottante {
     this.fading = win.requestAnimationFrame(step);
   }
 
-  set({ opacity, quiet, through, peek }) {
-    if (opacity !== undefined) this.opacity = clamp(opacity, 0.25, 1);
+  set({ opacity, quiet, through, peek, front }) {
+    if (opacity !== undefined) this.opacity = clamp(opacity, 0.2, 1);
+    if (front !== undefined && front !== this.front) { this.front = front; this.setFront(); }
     if (quiet !== undefined) this.quiet = quiet;
     if (peek !== undefined) this.peeked = peek;
     if (through !== undefined) {
@@ -137,9 +162,9 @@ export class Flottante {
   // Huit fois par seconde : la souris est-elle sur la fenêtre, a-t-elle bougé ? Une fenêtre qui
   // laisse passer les clics ne reçoit aucun événement, et un titre natif n'en donne pas non plus.
   watch() {
-    if (this.win.windowState === this.win.STATE_MINIMIZED) return;
+    if (this.minimized) return;
     const p = this.point();
-    const r = this.rect();
+    const r = this.shown();
     const inside = p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom;
     const active = Services.focus.activeWindow === this.win;
     const now = Date.now();
@@ -151,8 +176,12 @@ export class Flottante {
       this.sharp = sharp;
       if (this.quiet) this.fade(sharp ? 120 : 250);
     }
-    const bar = this.win.document.getElementById("pouley-topbar");
-    const held = this.through || this.drag || (active && this.win.document.activeElement === bar);
+    const onBar = inside && p.y < r.top + 38 * this.scale;
+    if (onBar !== this.onBar) {
+      this.onBar = onBar;
+      if (this.through) this.apply(this.alpha);
+    }
+    const held = this.through || this.held || this.drag || (active && !!this.win.document.activeElement?.closest("#pouley-barre"));
     if (!held && now - this.lastMove > 2000) this.root.setAttribute("pouley-discret", "true");
   }
 
@@ -165,7 +194,14 @@ export class Flottante {
   move(x, y) {
     user32().setPos(this.hwnd, null, Math.round(x), Math.round(y), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
   }
+  // Une fenêtre de cette taille visible, sans bouger son coin en haut à gauche.
+  resize(width, height) {
+    const i = this.insets();
+    this.placed = Date.now();
+    user32().setPos(this.hwnd, null, 0, 0, Math.round(width + i.left + i.right), Math.round(height + i.top + i.bottom), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+  }
   place(rect) {
+    this.placed = Date.now();
     const work = this.work(rect);
     const min = 200 * this.scale;
     const w = clamp(rect.right - rect.left, min, work.right - work.left);
@@ -175,27 +211,12 @@ export class Flottante {
     // Deux fois : Windows change l'échelle de la fenêtre quand elle arrive sur l'autre écran.
     for (let i = 0; i < 2; i++) user32().setPos(this.hwnd, null, Math.round(x), Math.round(y), Math.round(w), Math.round(h), SWP_NOZORDER | SWP_NOACTIVATE);
   }
-  size(name) {
-    const r = this.rect();
-    const work = this.work(r);
-    const s = this.scale;
-    const right = (r.left + r.right) / 2 > (work.left + work.right) / 2;
-    const bottom = (r.top + r.bottom) / 2 > (work.top + work.bottom) / 2;
-    let w, h;
-    if (name === "moitie") [w, h] = [(work.right - work.left) / 2, work.bottom - work.top];
-    else [w, h] = name === "petite" ? [360 * s, 240 * s] : [560 * s, 370 * s];
-    // La taille change depuis le coin le plus proche : une fenêtre rangée reste rangée.
-    const gap = name === "moitie" ? 0 : 16 * s;
-    const left = right ? work.right - w - gap : work.left + gap;
-    const top = name === "moitie" ? work.top : bottom ? work.bottom - h - gap : work.top + gap;
-    this.win.cancelAnimationFrame(this.frame);
-    this.frame = 0;
-    this.place({ left, top, right: left + w, bottom: top + h });
-  }
-
   startDrag() {
     const { win } = this;
+    if (this.fullscreen) return;
     win.cancelAnimationFrame(this.frame);
+    win.clearTimeout(this.late);
+    this.frame = 0;
     const start = this.rect();
     const from = this.point();
     const down = () => (user32().key(1) | user32().key(2)) & 0x8000;
@@ -209,28 +230,48 @@ export class Flottante {
       this.drag = 0;
       const first = trail[0];
       const dt = Math.max(1, now - first.now);
-      if (p.x !== from.x || p.y !== from.y) this.settle({ x: (p.x - first.x) / dt, y: (p.y - first.y) / dt });
+      if (this.through) this.apply(this.alpha);
+      if (p.x !== from.x || p.y !== from.y) this.dropped({ x: (p.x - first.x) / dt, y: (p.y - first.y) / dt });
     };
     this.drag = win.requestAnimationFrame(step);
   }
 
-  settle(speed) {
-    const { win } = this;
-    const r = this.rect();
+  // Lâchée sans disposition : vers un coin, contre une voisine, ou là où elle est.
+  settle(speed, others = []) {
     const p = this.point();
-    const goal = landing(r, speed, this.work({ left: p.x, top: p.y, right: p.x + 1, bottom: p.y + 1 }), this.scale);
-    const end = () => { this.frame = 0; this.move(goal.x, goal.y); this.moved(); };
-    if (this.calm) return end();
+    const work = this.work({ left: p.x, top: p.y, right: p.x + 1, bottom: p.y + 1 });
+    this.glide(landing(this.shown(), speed, work, this.scale, others), speed);
+  }
+
+  // Ressort sans rebond jusqu'à cette place (coin visible de la fenêtre), interruptible.
+  glide(goal, speed = { x: 0, y: 0 }, instant = false) {
+    const { win } = this;
+    const i = this.insets();
+    const to = { x: goal.x - i.left, y: goal.y - i.top };
+    win.cancelAnimationFrame(this.frame);
+    win.clearTimeout(this.late);
+    const end = () => {
+      win.cancelAnimationFrame(this.frame);
+      win.clearTimeout(this.late);
+      this.frame = 0;
+      this.placed = Date.now();
+      this.move(to.x, to.y);
+      this.moved();
+    };
+    const r = this.rect();
+    if (instant || this.calm || this.minimized) return end();
     let x = { pos: r.left, speed: speed.x }, y = { pos: r.top, speed: speed.y }, last = win.performance.now();
     const step = (now) => {
       const dt = Math.min(32, Math.max(1, now - last));
       last = now;
-      x = springStep(x, goal.x, dt);
-      y = springStep(y, goal.y, dt);
-      if (Math.abs(x.pos - goal.x) < 0.5 && Math.abs(y.pos - goal.y) < 0.5) return end();
+      x = springStep(x, to.x, dt);
+      y = springStep(y, to.y, dt);
+      if (Math.abs(x.pos - to.x) < 0.5 && Math.abs(y.pos - to.y) < 0.5) return end();
       this.move(x.pos, y.pos);
       this.frame = win.requestAnimationFrame(step);
     };
     this.frame = win.requestAnimationFrame(step);
+    // Cachée par une autre, une fenêtre reçoit très peu d'images : elle arrive quand même.
+    this.late = win.setTimeout(end, 900);
   }
 }

@@ -5,80 +5,108 @@ const styleOf = (w) => Number(getLong(ctypes.voidptr_t(ctypes.UInt64(hwndOf(w)))
 const TOP = 8, LAYER = 0x80000, THROUGH = 0x20;
 await t.load('/article');
 await t.cmd('tab.new', { url: t.site + '/autre', background: true });
+const m = superpositions();
+// Souris simulée : la vraie n'est pas déplacée.
+let mouse = { x: 0, y: 0 };
 const open = async (how = () => t.cmd('tab.float')) => {
-  const before = new Set(browserWindows());
   await how();
-  const w = await t.until('Fenêtre flottante', () => browserWindows().find((x) => !before.has(x) && floats.has(x) && x.document.getElementById('pouley-topbar')));
-  await t.wait(900);
-  return w;
+  const s = await t.until('Superposition', () => m.all()[0]);
+  s.f.point = () => ({ ...mouse });
+  await t.wait(600);
+  return s;
 };
-let w = await open();
-let f = floats.get(w);
+const click = (title) => {
+  const b = [...s.win.document.querySelectorAll('#pouley-barre button, #pouley-reglages button')].find((e) => e.title.startsWith(title));
+  t.ok(b, 'Bouton introuvable : ' + title);
+  b.click();
+};
+let s = await open();
+let { f, win: w } = s;
+const root = w.document.documentElement;
 t.ok(styleOf(w) & TOP, 'La superposition doit être au premier plan');
 t.ok(!(styleOf(w) & LAYER), 'Opaque : aucun calque');
-const bar = () => w.document.getElementById('pouley-topbar').browsingContext;
-// Souris simulée.
-let mouse = { x: 0, y: 0 }, pressed = false;
-f.point = () => ({ ...mouse });
-const floatId = t.extension().windowManager.getWrapper(w).id;
-const send = (name, arg) => t.run(bar(), (windowId, n, a) => chrome.runtime.sendMessage({ type: 'float.cmd', windowId, name: n, arg: a }), floatId, name, arg);
 
-await send('opacity', 0.6);
-await t.until('Calque à 60 %', () => styleOf(w) & LAYER && Math.abs(f.alpha - 0.6) < 0.01);
-await send('opacity', 1);
-await t.until('Opaque sans calque', () => !(styleOf(w) & LAYER));
+// Le curseur de la barre.
+const slide = (v) => { s.ui.op.value = v; for (const e of ['input', 'change']) s.ui.op.dispatchEvent(new w.Event(e, { bubbles: true })); };
+slide(60);
+t.ok(styleOf(w) & LAYER && Math.abs(f.alpha - 0.6) < 0.01, 'Calque à 60 %');
+slide(100);
+t.ok(!(styleOf(w) & LAYER), 'Opaque sans calque');
+
+m.togglePanel(s);
+await t.until('Panneau', () => s.panel.state === 'open');
+click('Reste au-dessus');
+t.ok(!(styleOf(w) & TOP), 'Plus toujours devant');
+click('Reste au-dessus');
+t.ok(styleOf(w) & TOP, 'De nouveau devant');
+// Échap ferme le panneau et rend le clavier à son bouton.
+s.parts.op.focus();
+s.parts.op.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await t.until('Panneau fermé', () => s.panel.state === 'closed' && w.document.activeElement === s.ui.more);
 
 // Laisser passer les clics, et en sortir avec le raccourci.
-await send('through');
-await t.until('Clics traversants', () => styleOf(w) & THROUGH && w.document.documentElement.hasAttribute('pouley-traverse'));
-await t.until('Repère dans la barre', () => t.run(bar(), () => document.getElementById('title').textContent.includes('Ctrl+Maj+P')));
+click('La souris agit');
+await t.until('Clics traversants', () => styleOf(w) & THROUGH && root.hasAttribute('pouley-traverse'));
+await t.until('Connu du navigateur', () => t.back(() => [...T.runtime.values()].some((r) => r.float?.through)));
 Services.obs.notifyObservers(win, COMMAND_TOPIC, 'float');
-await t.until('Raccourci : clics rendus', () => !(styleOf(w) & THROUGH) && !w.document.documentElement.hasAttribute('pouley-traverse'));
+await t.until('Raccourci : clics rendus', () => !(styleOf(w) & THROUGH) && !root.hasAttribute('pouley-traverse'));
 
 // Se faire oublier : transparente au repos, nette au survol.
 win.focus();
-await send('quiet');
+click('Transparente au repos');
 await t.until('Transparente au repos', () => f.alpha < 0.45, 60);
-const r = f.rect();
+const r = f.shown();
 mouse = { x: r.left + 50, y: r.top + 90 };
 await t.until('Nette au survol', () => f.alpha === 1, 40);
 mouse = { x: 0, y: 0 };
-await send('quiet');
-await send('opacity', 1);
+click('Transparente au repos');
+slide(100);
 
-// La barre s'efface, puis revient avec la souris.
-await t.until('Barre effacée', () => w.document.documentElement.hasAttribute('pouley-discret'), 80);
+// Barre fixe par défaut ; sinon elle s'efface, puis revient avec la souris.
+const top = () => s.ui.bar.getBoundingClientRect().top;
+await t.wait(2300);
+t.ok(top() === 0, 'La barre fixe ne part jamais');
+click('La barre reste');
+await t.until('Barre effacée', () => top() < -30, 80);
 mouse = { x: r.left + 60, y: r.top + 90 };
-await t.until('Barre revenue', () => !w.document.documentElement.hasAttribute('pouley-discret'), 20);
+await t.until('Barre revenue', () => top() > -1, 20);
+click('La barre reste');
 
-// Lancer vers le coin en haut à gauche : même calcul que le vrai geste, sans toucher la souris.
-await send('size', 'petite');
-await t.wait(300);
-const work = f.work(f.rect());
+// Lancer vers le coin en haut à gauche : même calcul que le vrai geste.
+m.size(s, 'petite');
+await t.wait(200);
+const work = f.work(f.shown());
 mouse = { x: (work.left + work.right) / 2, y: (work.top + work.bottom) / 2 };
 f.move(mouse.x, mouse.y);
-f.settle({ x: -3, y: -3 });
-await t.until('Rangée en haut à gauche', () => { const q = f.rect(); return !f.frame && Math.abs(q.left - work.left) < 40 && Math.abs(q.top - work.top) < 40; }, 60);
+f.dropped({ x: -3, y: -3 });
+await t.until('Rangée en haut à gauche', () => { const q = f.shown(); return !f.frame && Math.abs(q.left - work.left) < 40 && Math.abs(q.top - work.top) < 40; }, 60);
+// Les neuf places : en bas à droite, puis retour.
+m.put(s, 8);
+await t.until('En bas à droite', () => { const q = f.shown(); return !f.frame && Math.abs(q.right - work.right) < 40 && Math.abs(q.bottom - work.bottom) < 40; }, 60);
+m.put(s, 0);
+await t.until('De retour', () => !f.frame && f.shown().left < work.left + 40, 60);
 const kept = f.rect();
 
 // Vue simplifiée, aller et retour.
 const view = w.gBrowser.selectedBrowser.browsingContext;
 const html = () => t.run(view, () => document.documentElement.outerHTML);
 const before = await html();
-await send('simple');
+click('Seulement');
 await t.until('Menu caché', () => t.run(view, () => !document.querySelector('nav').checkVisibility() && !document.querySelector('aside').checkVisibility() && document.querySelector('article').checkVisibility()));
-await send('simple');
+await t.until('Bouton à jour', () => s.simple);
+click('Seulement');
+await t.until('Page rendue', () => !s.simple);
 t.ok(await html() === before, 'La page doit redevenir identique');
 
 // Place et transparence retenues pour ce site.
-await send('opacity', 0.7);
-await send('dock').catch(() => {}); // la barre disparaît avec sa fenêtre
+slide(70);
+click('Ramener dans');
 await t.until('Revenue dans le navigateur', () => w.closed);
 // Ctrl+Maj+P ouvre la superposition, pas une fenêtre privée.
 win.focus();
-w = await open(() => t.key('p', { ctrlKey: true, shiftKey: true }));
+s = await open(() => t.key('p', { ctrlKey: true, shiftKey: true }));
+({ f, win: w } = s);
 t.ok(!lazy.PrivateBrowsingUtils.isWindowPrivate(w), 'Fenêtre privée ouverte');
-f = floats.get(w);
 const again = f.rect();
 t.ok(Math.abs(again.left - kept.left) < 4 && Math.abs(again.top - kept.top) < 4, `Place retenue : ${JSON.stringify([kept, again])}`);
 t.ok(Math.abs(f.opacity - 0.7) < 0.01 && styleOf(w) & LAYER, 'Transparence retenue');

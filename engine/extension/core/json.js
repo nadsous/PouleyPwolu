@@ -12,11 +12,27 @@ export function shownType(url, headers) {
   return null;
 }
 
+// La visionneuse n'est chargée que dans une page qui peut être du JSON ; elle vérifie ensuite le
+// contenu. Un fichier de l'ordinateur n'a pas d'en-têtes : son extension décide.
+export const maybeJson = (type) => /json|^text\/plain/i.test(type || '');
+export const jsonFile = (url) => /^file:[^?#]*\.(json|jsonl|ndjson|geojson|har|map|webmanifest|txt|log)([?#]|$)/i.test(url);
+const typed = new Set(); // onglets dont la page en cours de chargement peut être du JSON
 globalThis.chrome?.webRequest?.onHeadersReceived.addListener((d) => {
   const type = shownType(d.url, d.responseHeaders || []);
+  const served = type || (d.responseHeaders || []).find((h) => h.name.toLowerCase() === 'content-type')?.value;
+  if (maybeJson(served)) typed.add(d.tabId); else typed.delete(d.tabId);
   if (!type) return undefined;
   return { responseHeaders: [...d.responseHeaders.filter((h) => h.name.toLowerCase() !== 'content-type'), { name: 'Content-Type', value: type }] };
 }, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, ['blocking', 'responseHeaders']);
+
+globalThis.chrome?.webNavigation?.onDOMContentLoaded.addListener(async (d) => {
+  if (d.frameId !== 0 || !(typed.delete(d.tabId) || jsonFile(d.url))) return;
+  const { ready, store } = await import('./main.js');
+  await ready;
+  if (store.state.settings.jsonViewer === false) return;
+  await chrome.scripting.executeScript({ target: { tabId: d.tabId }, files: ['lib/json-view.js', 'content/json-viewer.js'] }).catch(() => {});
+});
+globalThis.chrome?.tabs?.onRemoved.addListener((id) => typed.delete(id));
 
 // La référence reste en mémoire (storage.session), jamais sur le disque. Celle des fenêtres
 // privées est à part et disparaît avec la dernière d'entre elles.

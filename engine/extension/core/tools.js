@@ -36,7 +36,7 @@ async function hidePick() {
   const f = recId && findTab(recId);
   if (chromeId == null || !f || !/^https?:/.test(f.rec.url)) return sendUi('toast', { text: 'L’outil Masquer fonctionne sur les pages web.' });
   try {
-    await chrome.scripting.executeScript({ target: { tabId: chromeId }, files: ['lib/sprites.js', 'content/masquer.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: chromeId }, files: ['content/masquer-appliquer.js', 'lib/sprites.js', 'content/masquer.js'] });
     chrome.tabs.update(chromeId, { active: true }).catch(() => {});
   } catch {
     sendUi('toast', { text: 'Impossible de masquer des éléments sur cette page.' });

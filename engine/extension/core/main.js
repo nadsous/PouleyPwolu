@@ -259,6 +259,9 @@ function destroyView(recId) {
 // Chromium ferme la fenêtre (et le navigateur) avec son dernier onglet : quand les autres
 // onglets de la barre dorment, on attend que l'onglet suivant soit créé avant de fermer.
 async function removeChromeTab(chromeId) {
+  // Une superposition n'a qu'un onglet : sa fenêtre se ferme avec lui.
+  const own = await chrome.tabs.get(chromeId).catch(() => null);
+  if (own && floatWindows.ids.has(own.windowId)) return chrome.windows.remove(own.windowId);
   for (let i = 0; i < 40; i++) {
     const tab = await chrome.tabs.get(chromeId).catch(() => null);
     if (!tab) return;
@@ -970,6 +973,7 @@ export const commands = {
     for (const [k, v] of Object.entries(patch)) if (k in s) s[k] = v;
     store.save();
     if (['shieldLevel', 'sendGpc', 'blockThirdPartyCookies'].some((k) => k in patch)) applyPrivacy();
+    if ('focusEnabled' in patch) watchFocus();
     scheduleBroadcast();
   },
   'onboarding.done': (choices = {}) => {
@@ -1380,7 +1384,7 @@ async function start() {
   }
   chrome.alarms.create('pouley-menage', { periodInMinutes: 1 });
   chrome.alarms.create('pouley-extensions', { periodInMinutes: 24 * 60, delayInMinutes: 2 });
-  chrome.alarms.create('pouley-focus', { periodInMinutes: 0.25 });
+  watchFocus();
   scheduleBroadcast();
 }
 
@@ -1395,6 +1399,15 @@ chrome.alarms.onAlarm.addListener(async (a) => {
     for (const u of updates) sendUi('toast', { text: `${u.name} ${u.to} est disponible.` });
   }
 });
+
+// Le minuteur ne tourne que si le compteur est activé et qu'une fenêtre du navigateur est devant.
+async function watchFocus() {
+  const on = S().focusEnabled !== false && (await chrome.windows.getAll()).some((w) => w.focused);
+  const running = await chrome.alarms.get('pouley-focus');
+  if (on && !running) chrome.alarms.create('pouley-focus', { periodInMinutes: 0.25 });
+  if (!on && running) chrome.alarms.clear('pouley-focus');
+}
+chrome.windows.onFocusChanged.addListener(() => ready.then(watchFocus));
 
 // Productivité : toutes les 15 s, le site affiché rapporte une plume ou un tender.
 async function focusTick() {

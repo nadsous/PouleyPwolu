@@ -903,6 +903,11 @@
       { label: 'Capture d’écran : sélectionner une zone', icon: 'selection', run: () => setTimeout(startRegionShot, 120) },
       snap.chromium ? { label: 'Capture d’écran : un élément précis', icon: 'selection', run: () => api.cmd('shot.capture', { mode: 'element' }) } : null,
       { label: 'Mettre le site en superposition / le ramener', icon: 'superposition', run: () => api.cmd('tab.float') },
+      ...[['rangee', 'en rangée, de gauche à droite'], ['gauche', 'en colonne à gauche'], ['droite', 'en colonne à droite'], ['cotes', 'sur les deux côtés'], ['grille', 'en grille']]
+        .map(([id, label]) => ({ label: `Superpositions : ranger ${label}`, icon: 'superposition', run: () => api.cmd('float.arrange', id) })),
+      { label: 'Superpositions : tout réduire', icon: 'superposition', run: () => api.cmd('float.minimize') },
+      { label: 'Superpositions : tout réafficher', icon: 'superposition', run: () => api.cmd('float.restore') },
+      { label: 'Superpositions : tout ramener dans le navigateur', icon: 'ramener', run: () => api.cmd('float.dockAll') },
       { label: 'Mettre côte à côte avec un autre site', icon: 'cote', run: () => setTimeout(() => openPalette('split'), 120) },
       { label: 'Quitter le côte à côte', icon: 'cote', run: () => api.cmd('split.end') },
       { label: 'Ouvrir un document', icon: 'page', run: () => api.cmd('lecteur.openFile') },
