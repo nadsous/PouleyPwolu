@@ -11,6 +11,7 @@ import './core/tools.js';
 import './core/inspiration.js';
 import './core/ecoute.js';
 import './core/traduire.js';
+import './core/etude.js';
 import './core/features.js';
 import './core/dev.js';
 import './core/json.js';

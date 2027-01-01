@@ -103,7 +103,7 @@
   };
   const internalTitle = (url) => {
     const host = (url || '').replace('pouley://', '').split(/[/?#]/)[0];
-    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions', fiche: 'Fiche de style', services: 'Services d’IA', lecteur: 'Document' }[host] || 'PouleyPwolu';
+    return { projets: 'Projets IA', acces: 'Journal des accès', newtab: 'Nouvel onglet', raccourcis: 'Raccourcis clavier', tor: 'Fenêtre Tor', jeu: 'Pouley contre le Renard', glace: 'Jeux du poulailler', offline: 'Hors ligne', erreur: 'Erreur', onboarding: 'Bienvenue', reglages: 'Paramètres', archive: 'Archive', plumes: 'Mon poulailler du jour', poulailler: 'Poulailler', groupe: 'Groupe d’œufs', historique: 'Historique', telechargements: 'Téléchargements', json: 'JSON', rapport: 'Rapport de bug', ecrans: 'Aperçu multi-écrans', regles: 'Règles réseau', sessions: 'Sessions', fiche: 'Fiche de style', services: 'Services d’IA', etude: 'Étude', lecteur: 'Document' }[host] || 'PouleyPwolu';
   };
 
   function favicon(rec, cls = 'fi') {
@@ -871,6 +871,8 @@
       inChromiumBar() ? { label: 'Historique', icon: 'archive', run: () => api.cmd('tab.new', { url: 'pouley://historique' }) } : null,
       inChromiumBar() ? { label: 'Téléchargements', icon: 'oeuf', run: () => api.cmd('tab.new', { url: 'pouley://telechargements' }) } : null,
       snap.chromium ? { label: snap.bugTab ? 'Terminer le rapport de bug' : 'Signaler un bug sur cette page', icon: 'page', run: () => api.cmd('bug.toggle') } : null,
+      snap.chromium ? { label: 'Étudier cette page : surligner, noter, réviser', icon: 'livre', run: () => api.cmd('study.open') } : null,
+      snap.chromium ? { label: 'Mes études', icon: 'livre', run: () => api.cmd('study.list') } : null,
       snap.chromium ? { label: 'Traduire la page, ou revenir à l’original', icon: 'livre', run: () => api.cmd('translate.page') } : null,
       snap.chromium ? { label: 'Traduire la sélection', icon: 'livre', run: () => api.cmd('translate.selection', { keyboard: true }) } : null,
       snap.chromium ? { label: 'Écouter la page', icon: 'musique', run: () => api.cmd('listen.page', { keyboard: true }) } : null,

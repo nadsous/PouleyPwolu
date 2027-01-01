@@ -388,6 +388,7 @@ Object.assign(commands, {
         { label: 'Un élément précis', click: () => takeShot('element') },
       ] },
       translate || null,
+      web && !rt.floating ? { label: 'Étudier cette page', click: () => commands['study.open']() } : null,
       web && !rt.floating ? { label: 'Écouter la page', click: () => commands['listen.page']() } : null,
       web && !rt.floating ? { label: rt.penOn ? 'Ranger le stylo' : 'Écrire sur la page', sublabel: 'Ctrl+Maj+D', click: () => penToggle() } : null,
       web && !rt.floating ? { label: 'S’inspirer d’un élément', click: () => commands['style.pick']() } : null,

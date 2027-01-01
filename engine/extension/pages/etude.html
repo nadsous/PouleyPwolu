@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Étude</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="dev.css">
+  <link rel="stylesheet" href="etude.css">
+</head>
+<body>
+  <section id="shelf" hidden>
+    <header class="top"><h1>Mes études</h1></header>
+    <main><ul id="studies"></ul><div class="empty" id="none"><b>Aucune étude</b>Ouvre un article, puis choisis « Étudier cette page » dans la palette (Ctrl+K).</div></main>
+  </section>
+  <div id="desk" hidden>
+    <header class="top">
+      <h1 id="title"></h1><a id="source" target="_blank" rel="noreferrer">Ouvrir la page</a>
+      <span class="grow"></span><span id="status" role="status"></span>
+      <button class="btn sm" id="project">Garder dans Projets IA</button>
+      <button class="btn sm" id="md">Markdown</button>
+      <button class="btn sm" id="csv">Anki</button>
+    </header>
+    <div class="grid">
+      <article id="text" tabindex="-1"></article>
+      <aside>
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-notes" aria-controls="notes">Notes <i></i></button>
+          <button role="tab" id="tab-cards" aria-controls="cards">Fiches <i></i></button>
+        </div>
+        <section id="result" aria-live="polite" hidden><header><b></b><button class="x" aria-label="Fermer">✕</button></header><p></p><footer></footer></section>
+        <div id="notes" role="tabpanel"><ol></ol><p class="hint">Sélectionne un passage, puis <kbd>S</kbd> surligner · <kbd>E</kbd> expliquer · <kbd>T</kbd> traduire · <kbd>L</kbd> écouter.</p></div>
+        <div id="cards" role="tabpanel" hidden>
+          <div class="make"><button class="btn sm primary" id="generate">Proposer des fiches</button><button class="btn sm" id="blank">Nouvelle fiche</button></div>
+          <div id="drafts" hidden><p>Relis et corrige avant de garder.</p><ol></ol><div class="make"><button class="btn sm primary" id="keep-all">Tout garder</button><button class="btn sm" id="drop-all">Tout jeter</button></div></div>
+          <ol id="deck"></ol><p class="hint">Une fiche écrite à la main n’a besoin d’aucune IA.</p>
+        </div>
+      </aside>
+    </div>
+    <div id="tools" role="toolbar" aria-label="Passage choisi" hidden>
+      <button data-do="mark">Surligner</button><button data-do="explain">Expliquer</button><button data-do="translate">Traduire</button><button data-do="listen">Écouter</button>
+    </div>
+  </div>
+  <script type="module" src="etude.js"></script>
+  <script src="../lib/keys.js"></script>
+  <script src="../content/raccourcis.js"></script>
+</body>
+</html>

@@ -10,7 +10,7 @@
     "models": { "path": "/api/tags" },
     "chat": {
       "method": "POST", "path": "/api/chat", "timeout": 300,
-      "body": { "model": "{model}", "messages": "{messages}", "stream": false, "keep_alive": 0, "options": { "num_ctx": 8192, "num_predict": 1536 } },
+      "body": { "model": "{model}", "messages": "{messages}", "stream": false, "think": false, "keep_alive": 0, "options": { "num_ctx": 8192, "num_predict": 1536 } },
       "answer": "message.content"
     }
   }
