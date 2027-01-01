@@ -26,7 +26,10 @@ await select('un');
 await t.cmd('translate.selection');
 await bubble('Téléchargement proposé', /Mo à télécharger/);
 await press('Télécharger');
-await bubble('Sélection traduite', /^Chaque matin, les poules pondent des œufs frais/, 200);
+// 23 Mo à télécharger chez Mozilla : jusqu'à 2 min 30 sur un réseau lent.
+let heard = '';
+await t.until('Fin du téléchargement', async () => { const now = await B(says) || ''; if (now !== heard) t.note('Bulle : ' + (heard = now)); return heard && !/…$|à télécharger/.test(heard); }, 3000);
+t.ok(/^Chaque matin, les poules pondent des œufs frais/.test(heard), 'Sélection traduite : ' + heard);
 await t.wait(250);
 await t.shot('bulle');
 const spot = await B((r) => { const b = r.querySelector('.b').getBoundingClientRect(), s = getSelection().getRangeAt(0).getBoundingClientRect(); return { covers: b.top < s.bottom && b.bottom > s.top, origin: getComputedStyle(r.querySelector('.b')).transformOrigin, names: [...r.querySelectorAll('select')].map((x) => x.selectedOptions[0].text) }; });

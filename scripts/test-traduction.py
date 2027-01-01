@@ -16,4 +16,4 @@ ALLEMAND = ('<!doctype html><html lang="de"><meta charset="utf-8"><title>Hühner
             'und die Kinder sammeln sie vor der Schule ein.</p></html>')
 
 if __name__ == '__main__':
-    lancer('traduction', {'/en': ANGLAIS, '/de': ALLEMAND}, delai=110)
+    lancer('traduction', {'/en': ANGLAIS, '/de': ALLEMAND}, delai=230)
